@@ -64,7 +64,7 @@ function contextFor({ groups, projected, directoryCurrent } = {}) {
   const calls = []
   const directory = {
     load: async () => {},
-    store: { getSnapshot: () => ({ groups: groups ?? [], current: directoryCurrent ?? null }) },
+    store: { getSnapshot: () => ({ groups: groups ?? [], current: directoryCurrent ?? projected?.next ?? null }) },
     select: async (next) => {
       calls.push(next)
       return { ok: true, value: undefined }

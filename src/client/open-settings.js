@@ -188,7 +188,7 @@ function catalogById(ctx) {
 function isWantedBinding(row) {
   const binding = row?.binding
   if (binding === undefined || binding === null) return false
-  if (binding.code !== 'Slash') return false
+  if (binding.code !== 'Slash' || binding.secondCode !== undefined) return false
   return binding.modifiers.length === 1 && ['control', 'meta'].includes(binding.modifiers[0])
 }
 

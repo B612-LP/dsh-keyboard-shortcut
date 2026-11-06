@@ -72,7 +72,7 @@ function contextFor(options = {}) {
   }
   const directory = {
     load: async () => {},
-    store: { getSnapshot: () => ({ groups: [{ id: 'p', models: [model] }] }) },
+    store: { getSnapshot: () => ({ current: selection, groups: [{ id: 'p', models: [model] }] }) },
     select: async (next) => {
       calls.push(next)
       return { ok: true, value: undefined }
@@ -190,9 +190,9 @@ describe('stepEffort', () => {
     assert.deepEqual(calls, [{ provider: 'p', model: 'm', reasoningEffort: 'high' }])
   })
 
-  it('prefers a projection intent over the directory default on a blank session', async () => {
-    // A rapid first keypress installs a projection `next` before the second
-    // one runs; the step must climb from that intent, not from the default.
+  it('uses the directory effective current over a different raw projection', async () => {
+    // The loaded directory is authoritative for the composer. Do not rederive
+    // its choice from a projection that may belong to an older binding.
     const calls = []
     const ctx = clientContext({
       sessions: { binding: () => ({ session: { projections: { faceOf: () => ({ getSnapshot: () => ({ next: { provider: 'p', model: 'm', reasoningEffort: 'high' } }) }) } } }) },
@@ -212,18 +212,15 @@ describe('stepEffort', () => {
         })
       }
     })
-    await assert.rejects(() => stepEffort(ctx, 's1', 1), (error) => {
-      assert.equal(error.code, 'effort-at-top')
-      return true
-    })
-    assert.deepEqual(calls, [], 'a clamped step must not write')
+    assert.equal(await stepEffort(ctx, 's1', 1), 'H')
+    assert.deepEqual(calls, [{ provider: 'p', model: 'm', reasoningEffort: 'high' }])
   })
 
   it('surfaces a rejected selection', async () => {
     const { ctx } = contextFor({ reasoningEffort: 'low' })
     ctx.get('modelDirectories').directoryFor = () => ({
       load: async () => {},
-      store: { getSnapshot: () => ({ groups: [{ id: 'p', models: [{ id: 'm', reasoning: { efforts: [{ id: 'low', name: 'L' }, { id: 'high', name: 'H' }] } }] }] }) },
+      store: { getSnapshot: () => ({ current: { provider: 'p', model: 'm', reasoningEffort: 'low' }, groups: [{ id: 'p', models: [{ id: 'm', reasoning: { efforts: [{ id: 'low', name: 'L' }, { id: 'high', name: 'H' }] } }] }] }) },
       select: async () => ({ ok: false, error: { code: 'session/model-unavailable', message: 'nope' } })
     })
     await assert.rejects(() => stepEffort(ctx, 's1', 1), /session\/model-unavailable: nope/u)

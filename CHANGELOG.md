@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1-b612.1] - 2026-11-06
+
+### Changed
+
+- Prepare `compat/dsh-0.2.2-rc.1` without changing the running Desktop profile.
+- Preserve the installed B612 Cmd+1/2 model cycle, Cmd+3/4 effort steps, exact
+  provider/model scope, and scope settings UI in version-controlled source.
+- Read the composer's effective model-directory selection, not historical
+  `lastUsed`, and never target the first background session when no main view exists.
+- Fence permission catalogs by Host connection generation and refresh epoch;
+  wait for refreshes and fail closed after disconnection or catalog errors.
+- Respect two-key shortcut chords and harden composer modifier/IME remapping.
+- Rebuild the committed client bundle reproducibly and add upgrade regressions.
+  Offline checks are not a claim of live Desktop GUI acceptance; see the
+  [compatibility checklist](docs/dsh-0.2.2-compatibility.md).
+
 ## [0.4.0] - 2026-10-19
 
 ### Added

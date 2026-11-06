@@ -123,6 +123,15 @@ describe('reconcileShortcutKey, takeover enabled', () => {
     assert.deepEqual(edits, [CLAIM], 'the built-in must be left where the user put it')
   })
 
+  it('does not clear a DSH 0.2.2 two-key chord sharing the Slash prefix', async () => {
+    const { context, edits } = contextWith([
+      MINE_BOUND,
+      row('shortcuts.open', { binding: { ...PRIMARY_SLASH, secondCode: 'KeyK' } })
+    ])
+    assert.equal(await reconcileShortcutKey(context, true), 'done')
+    assert.deepEqual(edits, [])
+  })
+
   it('claims the combination when the built-in is not mounted at all', async () => {
     const { context, edits } = contextWith([row('keyboard-shortcut.open')])
     assert.equal(await reconcileShortcutKey(context, true), 'done')

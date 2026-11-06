@@ -99,11 +99,11 @@ const PERMISSION_DEFAULTS = {
 }
 
 /**
- * Ctrl+1 / Ctrl+2 for reasoning effort.
+ * Cmd+3 / Cmd+4 on macOS, Ctrl+3 / Ctrl+4 elsewhere, for reasoning effort.
  *
  * Desktop only: on Web a one-modifier digit chord is not an admitted browser
  * combination, and browsers claim Ctrl+1…Ctrl+8 for tab switching regardless.
- * `Ctrl+2` raises the level and `Ctrl+1` lowers it, matching the reading order
+ * Digit 4 raises the level and digit 3 lowers it, matching the reading order
  * of the levels themselves.
  */
 const EFFORT_DOWN_DEFAULTS = {
@@ -119,7 +119,7 @@ const EFFORT_UP_DEFAULTS = {
 }
 
 /**
- * Cmd+3 on macOS, Ctrl+3 elsewhere, cycles the model.
+ * Cmd+1 / Cmd+2 on macOS, Ctrl+1 / Ctrl+2 elsewhere, cycle forward/back.
  *
  * Desktop only, for the same reasons as the effort digits: a one-modifier
  * digit chord is not in the Web allowlist and browsers claim the low digits
@@ -127,7 +127,7 @@ const EFFORT_UP_DEFAULTS = {
  * steps to the next model in the picker's display order and wraps at the end.
  *
  * macOS declares `primary` rather than a literal `control`: the desktop
- * reservation check short-circuits there, and <kbd>Cmd</kbd>+<kbd>3</kbd> is
+ * reservation check short-circuits there, and <kbd>Cmd</kbd>+<kbd>1</kbd> is
  * what a Mac keyboard expects for a command chord. Windows and Linux write
  * `control` literally, which is what `primary` resolves to on them anyway,
  * kept explicit to match the rest of this plugin.
@@ -211,20 +211,15 @@ const RECONCILE_DELAY_MS = 250
  *
  * The main-view binding is authoritative: `ctx.uiSession.adapter.current`
  * publishes the session the shell is showing, which is the one a global key
- * should act on. When that source is absent the first retained binding is used
- * so the shortcuts still work in a single-session composition.
+ * should act on. A missing key means there is no active main view, not that the
+ * first session in the Host catalog should receive a model or permission write.
  *
  * @param ctx - The client plugin context.
  * @returns A session id, or `undefined`.
  */
 function activeSessionId(ctx) {
   const current = ctx.get('uiSession')?.adapter?.current?.getSnapshot?.()
-  if (typeof current?.key === 'string') return current.key
-
-  const sessions = ctx.get('sessions')
-  const list = sessions?.list?.getSnapshot?.()
-  const ids = list?.byId === undefined ? [] : Object.keys(list.byId)
-  return ids[0]
+  return typeof current?.key === 'string' && current.key.length > 0 ? current.key : undefined
 }
 
 /**

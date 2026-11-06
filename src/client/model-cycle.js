@@ -31,7 +31,7 @@
  * selection at all starts the cycle from the first model with a fresh default.
  */
 
-import { readSelection, reasoningFor } from './effort-step.js'
+import { reasoningFor } from './effort-step.js'
 
 /**
  * Sort providers the way the composer's picker displays them.
@@ -144,10 +144,10 @@ export async function cycleModel(ctx, sessionId, scope, direction = 1) {
     throw error
   }
 
-  // Same reading chain as the effort step: projection intent first, then the
-  // directory's effective current, which covers a session before its first
-  // message.
-  const selection = readSelection(ctx, sessionId) ?? state.current ?? undefined
+  // The shared directory resolves projection.next or the catalog default.
+  // A projection's historical `lastUsed` must never override the composer's
+  // effective current model (including another provider with the same model id).
+  const selection = state.current ?? undefined
   const index =
     selection === undefined
       ? -1

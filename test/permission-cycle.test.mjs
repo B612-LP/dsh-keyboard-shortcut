@@ -53,6 +53,7 @@ function remoteStub({ options = ['read-only', 'workspace-write', 'danger-full-ac
  */
 function ctxWith(remote) {
   const services = {
+    connection: { generation: { getSnapshot: () => ({ id: 'test-host' }), subscribe: () => () => {} } },
     remote: { $on: remote.on },
     'remote.permissionPresets': remote.namespace
   }
@@ -160,10 +161,13 @@ describe('cyclePermissionMode', () => {
   })
 
   it('reports a deployment with no permission Remote', async () => {
-    const catalog = createPermissionCatalog({ get: () => undefined })
+    const ctx = { get: (name) => name === 'connection'
+      ? { generation: { getSnapshot: () => ({ id: 'test-host' }), subscribe: () => () => {} } }
+      : undefined }
+    const catalog = createPermissionCatalog(ctx)
     const { session } = sessionWith('read-only')
     await assert.rejects(
-      () => cyclePermissionMode({ get: () => undefined }, catalog, session),
+      () => cyclePermissionMode(ctx, catalog, session),
       /not available in this deployment/u
     )
   })

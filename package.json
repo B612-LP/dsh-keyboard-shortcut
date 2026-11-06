@@ -1,6 +1,6 @@
 {
   "name": "dsh-keyboard-shortcut",
-  "version": "0.4.0",
+  "version": "0.4.1-b612.1",
   "description": "A Keyboard Shortcuts settings page for DeepSeek Harness (DSH) with permission-mode cycling, reasoning-effort stepping, prompt navigation, and an optional composer key remap.",
   "type": "module",
   "main": "lib/index.js",
@@ -62,7 +62,9 @@
     "compatibility": {
       "dshReleases": {
         "0.2.0-rc.1": "unknown",
-        "0.2.0-rc.2": "compatible"
+        "0.2.0-rc.2": "compatible",
+        "0.2.1-rc.5": "unknown",
+        "0.2.2-rc.1": "unknown"
       }
     },
     "client": {

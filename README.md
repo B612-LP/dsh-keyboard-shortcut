@@ -17,6 +17,13 @@ Every shortcut this plugin adds is an ordinary DSH command. It appears in the
 shortcut reference, it can be rebound, and it respects the same conflict rules as
 the built-in commands.
 
+## DSH 0.2.2 compatibility branch
+
+`compat/dsh-0.2.2-rc.1` preserves the installed B612 digit layout and model scope.
+It contains the 0.2.2 API adaptations and offline regression tests; Desktop GUI
+acceptance is still required after upgrading. See [compatibility and switching](docs/dsh-0.2.2-compatibility.md).
+Do not replace the running installation or use a bulk plugin update just to try this branch.
+
 ## Requirements
 
 | Requirement | Minimum |

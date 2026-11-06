@@ -36,27 +36,6 @@
  * turn reasoning *off* when the user asked for more.
  */
 
-/** Projection key carrying a session's model selection. */
-const MODEL_SELECTION = 'modelSelection'
-
-/**
- * Read a session's current model selection.
- *
- * `next` is the pending intent and `lastUsed` the last durable choice; `next`
- * wins so a rapid second keypress steps from what the first one asked for
- * rather than from the stale recorded value.
- *
- * @param ctx - The client plugin context.
- * @param sessionId - The session to read.
- * @returns The selection, or `undefined` when the session has none.
- */
-export function readSelection(ctx, sessionId) {
-  const binding = ctx.get('sessions')?.binding?.(sessionId)
-  if (binding === undefined) return undefined
-  const projection = binding.session.projections.faceOf(MODEL_SELECTION).getSnapshot()
-  return projection?.next ?? projection?.lastUsed ?? undefined
-}
-
 /**
  * Resolve the reasoning levels a selection's model advertises.
  *
@@ -96,11 +75,10 @@ export async function stepEffort(ctx, sessionId, delta) {
   const state = directory.store.getSnapshot()
 
   // A session that has not seen its first message carries no `modelSelection`
-  // projection frame, yet the composer already seats a model: the directory
-  // resolves the effective selection as the projection's `next` or, failing
-  // that, the catalog default. Read through that same surface so a fresh
-  // conversation steps from the level the picker actually displays.
-  const selection = readSelection(ctx, sessionId) ?? state.current ?? undefined
+  // projection frame, yet the composer already seats a model. In DSH 0.2.2 the
+  // directory owns `next ?? catalog.default`; `lastUsed` is historical, not the
+  // next request's model. Use exactly what the picker currently displays.
+  const selection = state.current ?? undefined
   if (selection === undefined) throw new Error('this session has no model selection yet')
 
   const reasoning = reasoningFor(state.groups ?? [], selection)
@@ -141,5 +119,3 @@ export async function stepEffort(ctx, sessionId, delta) {
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
   return target.name
 }
-
-export { MODEL_SELECTION }

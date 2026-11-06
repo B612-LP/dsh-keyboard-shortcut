@@ -51,13 +51,14 @@
  *
  * - the option is off;
  * - the event is not a bare Enter keydown;
- * - the event is inside IME composition;
+ * - the event is repeated, inside IME composition, or within 10ms of its end;
  * - the target is not the composer editor;
  * - the target sits inside an inert subtree;
  * - a slash/mention menu is open, in which case Enter picks the highlighted
  *   candidate and DSH's arbitration must see the untouched stroke;
- * - the stroke carries `Alt`, or `Ctrl` together with `Meta`, both of which the
- *   stock command already maps to "consume and do nothing".
+ * - the stroke carries `Alt`/`AltGraph`, `Ctrl` together with `Meta`, or
+ *   `Shift` together with `Ctrl`/`Meta`, which the stock command already maps to
+ *   "consume and do nothing".
  *
  * ## Known limitation
  *
@@ -87,29 +88,49 @@ const FLAGS = ['shiftKey', 'ctrlKey', 'metaKey']
 /**
  * Apply a modifier rewrite and verify it took.
  *
- * `Object.defineProperty` is the whole mechanism, so a host that made these
- * properties non-extensible would silently leave the stroke stock. The offsets
- * are read back and the attempt is reported, so an ineffective rewrite is
- * treated as "stand down" rather than as a half-applied state.
+ * Preflight every own descriptor and extensibility before changing anything.
+ * If a write or readback fails, restore the original descriptors (or remove
+ * newly shadowing properties). Exotic event objects can still refuse rollback.
  *
  * @param event - The keyboard event to rewrite.
  * @param next - Flags to set.
  * @returns Whether every flag now reads as requested.
  */
 function applyFlags(event, next) {
-  for (const flag of FLAGS) {
-    try {
+  const originals = []
+  try {
+    const extensible = Object.isExtensible(event)
+    for (const flag of FLAGS) {
+      const descriptor = Object.getOwnPropertyDescriptor(event, flag)
+      if (descriptor?.configurable === false || (descriptor === undefined && !extensible)) return false
+      originals.push(descriptor)
+    }
+  } catch {
+    return false
+  }
+
+  try {
+    for (const flag of FLAGS) {
       Object.defineProperty(event, flag, {
         value: next[flag] ?? false,
         configurable: true,
         enumerable: true,
         writable: true
       })
+    }
+    if (FLAGS.every((flag) => event[flag] === (next[flag] ?? false))) return true
+  } catch {
+    // Roll back below, including flags written before the failure.
+  }
+  for (let index = FLAGS.length - 1; index >= 0; index -= 1) {
+    try {
+      if (originals[index] === undefined) delete event[FLAGS[index]]
+      else Object.defineProperty(event, FLAGS[index], originals[index])
     } catch {
-      return false
+      // Continue restoring other flags if an exotic event refuses one rollback.
     }
   }
-  return FLAGS.every((flag) => event[flag] === (next[flag] ?? false))
+  return false
 }
 
 /**
@@ -121,9 +142,14 @@ function applyFlags(event, next) {
 function rewriteFor(event) {
   const { altKey, ctrlKey, metaKey, shiftKey } = event
 
-  // The stock command consumes Alt and Ctrl+Meta combinations without doing
-  // anything; there is no gesture to rotate, so leave them.
-  if (altKey || (ctrlKey && metaKey)) return undefined
+  // The stock command consumes these combinations without submitting; do not
+  // turn one into a plain Enter and accidentally send the draft.
+  if (
+    altKey ||
+    event.getModifierState?.('AltGraph') ||
+    (ctrlKey && metaKey) ||
+    (shiftKey && (ctrlKey || metaKey))
+  ) return undefined
 
   if (ctrlKey || metaKey) {
     // Send: present an unmodified Enter so the command takes its "send" branch.
@@ -140,25 +166,27 @@ function rewriteFor(event) {
 }
 
 /**
- * Test whether a stroke belongs to the composer editor.
+ * Find the composer root owning an event, normally requiring an active editor.
  *
  * The element must be the composer's editable root, and it must actually be
  * editable: DSH renders the same `data-composer-input` attribute for the
  * workspace-picker and inert states, where the editor is detached and the
  * element carries `contenteditable="false"`.
  *
- * @param event - The keydown.
- * @returns Whether the composed path runs through the editable composer.
+ * @param event - The keyboard or composition event.
+ * @param requireEditable - False only when clearing composition state on end.
+ * @returns The composer root, or `undefined` for another target.
  */
-function isComposerEvent(event) {
+function composerFor(event, requireEditable = true) {
   for (const node of event.composedPath()) {
     if (!(node instanceof Element)) continue
-    if (node.closest('[inert]') !== null) return false
+    if (requireEditable && node.closest('[inert]') !== null) return undefined
     if (!node.matches(COMPOSER_SELECTOR)) continue
+    if (!requireEditable) return node
     const editable = node.getAttribute('contenteditable')
-    return editable === 'true' || editable === ''
+    return editable === 'true' || editable === '' ? node : undefined
   }
-  return false
+  return undefined
 }
 
 /**
@@ -190,6 +218,19 @@ export function installComposerKeys(doc, isEnabled) {
   const view = doc.defaultView
   if (view === null) return () => {}
 
+  // Match the host's 10ms post-composition guard, even after it clears the
+  // composing attribute. Keep separate clocks for separate composer roots.
+  const composingUntil = new WeakMap()
+  const onCompositionStart = (event) => {
+    const composer = composerFor(event)
+    if (composer !== undefined) composingUntil.set(composer, Infinity)
+  }
+  const onCompositionEnd = (event) => {
+    // The root may have become readonly/inert since composition started.
+    const composer = composerFor(event, false)
+    if (composer !== undefined) composingUntil.set(composer, Date.now() + 10)
+  }
+
   /**
    * Rewrite one Enter stroke, or leave it untouched.
    *
@@ -201,9 +242,12 @@ export function installComposerKeys(doc, isEnabled) {
     if (event.key !== 'Enter' || event.code !== 'Enter') return
     // IME composition owns every key until it settles; the composer also treats
     // a just-finished composition as protected.
-    if (event.isComposing || event.keyCode === 229) return
+    if (event.isComposing || event.keyCode === 229 || event.repeat) return
     if (event.defaultPrevented) return
-    if (!isComposerEvent(event)) return
+    const composer = composerFor(event)
+    if (composer === undefined) return
+    if (composer.hasAttribute('data-composer-composing')) return
+    if (Date.now() < (composingUntil.get(composer) ?? 0)) return
     if (isMenuOpen(doc)) return
 
     const next = rewriteFor(event)
@@ -212,8 +256,12 @@ export function installComposerKeys(doc, isEnabled) {
   }
 
   view.addEventListener('keydown', onKeyDown, true)
+  view.addEventListener('compositionstart', onCompositionStart, true)
+  view.addEventListener('compositionend', onCompositionEnd, true)
   return () => {
     view.removeEventListener('keydown', onKeyDown, true)
+    view.removeEventListener('compositionstart', onCompositionStart, true)
+    view.removeEventListener('compositionend', onCompositionEnd, true)
   }
 }
 

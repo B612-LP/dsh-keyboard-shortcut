@@ -90,7 +90,7 @@ export function readPermissionMode(session) {
  * "unavailable" instead of throwing: the permission command is optional, and a
  * plugin that needs it must not be able to fail its own activation over it.
  *
- * @param ctx - The client plugin context. Both `remote` and
+ * @param ctx - The client plugin context. `connection`, `remote`, and
  * `remote.permissionPresets` are read defensively through `ctx.get`.
  * @returns A reader with `load()` (latest-wins, never throws), `get()` (cached
  * options or `undefined`), and `dispose()`.
@@ -100,58 +100,119 @@ export function createPermissionCatalog(ctx) {
   let failure
   let epoch = 0
   let disposed = false
+  let pending
+  let generationId
+  let generationStore
+  let initialized = false
+  let offGeneration
 
-  /** Resolve the Remote namespace service, or `undefined`. */
-  const namespace = () => {
+  // These services are optional at activation; resolve them again on each read.
+  const service = (name) => {
     try {
-      return ctx.get?.(PERMISSION_SERVICE)
+      return ctx.get?.(name)
     } catch {
       return undefined
     }
   }
+  const currentGeneration = () => service('connection')?.generation?.getSnapshot?.()?.id
+  const accepts = (mine, id) => !disposed && mine === epoch && id === generationId && id === currentGeneration()
 
-  /** Latest-wins read. A superseded response is discarded. */
-  const load = async () => {
-    const remote = namespace()
-    if (typeof remote?.catalog !== 'function') {
-      failure = new Error('the permission catalog is not available in this deployment')
-      return options
-    }
+  /** Fence every settlement by refresh epoch and the actual Host generation. */
+  const startRead = (id) => {
+    if (disposed || id === undefined) return
     const mine = ++epoch
-    try {
-      const result = await remote.catalog()
-      if (disposed || mine !== epoch) return options
-      if (!result.ok) {
-        failure = new Error(`${result.error.code}: ${result.error.message}`)
-        return options
-      }
-      failure = undefined
-      options = result.value.options.map((option) => ({ ...option }))
-      return options
-    } catch (error) {
-      if (!disposed && mine === epoch) failure = error
-      return options
+    options = undefined
+    failure = new Error('the permission catalog has no complete value')
+    const remote = service(PERMISSION_SERVICE)
+    if (typeof remote?.catalog !== 'function') {
+      pending = undefined
+      failure = new Error('the permission catalog is not available in this deployment')
+      return
     }
+    let response
+    try {
+      response = remote.catalog()
+    } catch (error) {
+      pending = undefined
+      failure = error
+      return
+    }
+    const operation = Promise.resolve(response).then((result) => {
+      if (!accepts(mine, id)) return
+      if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
+      options = result.value.options.map((option) => ({ ...option }))
+      failure = undefined
+    }).catch((error) => {
+      if (!accepts(mine, id)) return
+      options = undefined
+      failure = error
+    }).finally(() => {
+      if (pending === operation) pending = undefined
+    })
+    pending = operation
   }
 
-  // Subscribe before the first read, so an invalidation that lands mid-fetch is
-  // not lost. An absent Remote means there is nothing to keep current.
+  /** Generation loss/replacement revokes all cached modes and late responses. */
+  const syncGeneration = () => {
+    if (disposed) return false
+    const store = service('connection')?.generation
+    const changedStore = store !== generationStore
+    if (changedStore) {
+      offGeneration?.()
+      generationStore = store
+      offGeneration = store?.subscribe?.(() => { syncGeneration() })
+    }
+    const id = currentGeneration()
+    if (initialized && !changedStore && id === generationId) return false
+    initialized = true
+    generationId = id
+    ++epoch
+    pending = undefined
+    options = undefined
+    failure = new Error('the permission catalog is not available without an active Host connection')
+    if (id !== undefined) startRead(id)
+    return true
+  }
+
+  const refresh = () => {
+    if (disposed) return
+    if (!syncGeneration()) startRead(generationId)
+  }
+
+  /** Join in-flight invalidations before returning a complete current value. */
+  const load = async () => {
+    if (disposed) return undefined
+    syncGeneration()
+    if (pending === undefined && options === undefined) refresh()
+    while (!disposed) {
+      syncGeneration()
+      const reading = pending
+      if (reading === undefined) return options
+      await reading
+    }
+    return undefined
+  }
+
+  // Subscribe to both invalidation sources before the first catalog request.
   let off
   try {
-    off = ctx.get?.('remote')?.$on?.(CATALOG_CHANGED, () => {
-      void load()
-    })
+    off = service('remote')?.$on?.(CATALOG_CHANGED, refresh)
   } catch {
     off = undefined
   }
-  void load()
+  syncGeneration()
 
   return {
     load,
-    get: () => options,
+    get: () => { syncGeneration(); return options },
     failure: () => failure,
     dispose: () => {
+      if (disposed) return
       disposed = true
+      ++epoch
+      pending = undefined
+      options = undefined
+      offGeneration?.()
       off?.()
     }
   }
@@ -172,9 +233,11 @@ export function createPermissionCatalog(ctx) {
  * rejects the switch.
  */
 export async function cyclePermissionMode(ctx, catalog, session) {
-  const options = catalog.get() ?? (await catalog.load())
-  if (options === undefined) {
-    throw catalog.failure() ?? new Error('the permission catalog has no complete value')
+  const options = await catalog.load()
+  // A generation/invalidation can land between load() resolving and this
+  // continuation. Do not dispatch an old Host's permission after that boundary.
+  if (options === undefined || options !== catalog.get()) {
+    throw catalog.failure() ?? new Error('the permission catalog changed before the switch')
   }
   if (options.length === 0) throw new Error('no permission modes are available')
 

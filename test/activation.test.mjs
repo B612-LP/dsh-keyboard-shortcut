@@ -259,6 +259,43 @@ describe('client half activation', () => {
     )
   })
 
+  it('never targets a background catalog session when the main view has no session', () => {
+    for (const current of [undefined, { key: null }, { key: '' }]) {
+      const provided = {
+        locale: localeService(),
+        uiSession: { adapter: { current: { getSnapshot: () => current } } },
+        sessions: { list: { getSnapshot: () => ({ byId: { background: {} } }) }, binding: () => ({ session: {} }) },
+        modelDirectories: {}
+      }
+      const { context, commands } = fakeContext(provided)
+      loadClient((spec) => { if (spec === 'react') return {}; throw new Error(spec) }).apply(context)
+      for (const id of ['keyboard-shortcut.effort-up', 'keyboard-shortcut.cycle-model', 'keyboard-shortcut.cycle-model-previous']) {
+        assert.equal(commands.find((command) => command.id === id).resolve().status, 'blocked')
+      }
+    }
+  })
+
+  it('preserves the B612 macOS digit layout and targets only the active main view', () => {
+    const provided = {
+      locale: localeService(),
+      uiSession: { adapter: { current: { getSnapshot: () => ({ key: 'foreground' }) } } },
+      sessions: { binding: (id) => id === 'foreground' ? { session: {} } : undefined },
+      modelDirectories: {}
+    }
+    const { context, commands } = fakeContext(provided)
+    loadClient((spec) => { if (spec === 'react') return {}; throw new Error(spec) }).apply(context)
+    for (const [id, code] of [
+      ['keyboard-shortcut.cycle-model', 'Digit1'],
+      ['keyboard-shortcut.cycle-model-previous', 'Digit2'],
+      ['keyboard-shortcut.effort-down', 'Digit3'],
+      ['keyboard-shortcut.effort-up', 'Digit4']
+    ]) {
+      const command = commands.find((entry) => entry.id === id)
+      assert.deepEqual(command.defaults['desktop:macos'], { code, modifiers: ['primary'] })
+      assert.equal(command.resolve().status, 'handled')
+    }
+  })
+
   it('declares no Web default that the Web allowlist would refuse', () => {
     // `register` throws `Unsupported Web shortcut: <id>` for a Web default the
     // browser allowlist does not admit, and one bad profile takes the whole
