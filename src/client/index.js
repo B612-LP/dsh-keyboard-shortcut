@@ -75,6 +75,7 @@ const OWNED_COMMANDS = [
   'keyboard-shortcut.effort-up',
   'keyboard-shortcut.effort-down',
   'keyboard-shortcut.cycle-model',
+  'keyboard-shortcut.cycle-model-previous',
   'keyboard-shortcut.status-page',
   'keyboard-shortcut.toggle-todos'
 ]
@@ -106,15 +107,15 @@ const PERMISSION_DEFAULTS = {
  * of the levels themselves.
  */
 const EFFORT_DOWN_DEFAULTS = {
-  'desktop:windows': { code: 'Digit1', modifiers: ['control'] },
-  'desktop:macos': { code: 'Digit1', modifiers: ['control'] },
-  'desktop:linux': { code: 'Digit1', modifiers: ['control'] }
+  'desktop:windows': { code: 'Digit3', modifiers: ['control'] },
+  'desktop:macos': { code: 'Digit3', modifiers: ['primary'] },
+  'desktop:linux': { code: 'Digit3', modifiers: ['control'] }
 }
 
 const EFFORT_UP_DEFAULTS = {
-  'desktop:windows': { code: 'Digit2', modifiers: ['control'] },
-  'desktop:macos': { code: 'Digit2', modifiers: ['control'] },
-  'desktop:linux': { code: 'Digit2', modifiers: ['control'] }
+  'desktop:windows': { code: 'Digit4', modifiers: ['control'] },
+  'desktop:macos': { code: 'Digit4', modifiers: ['primary'] },
+  'desktop:linux': { code: 'Digit4', modifiers: ['control'] }
 }
 
 /**
@@ -132,9 +133,15 @@ const EFFORT_UP_DEFAULTS = {
  * kept explicit to match the rest of this plugin.
  */
 const MODEL_CYCLE_DEFAULTS = {
-  'desktop:windows': { code: 'Digit3', modifiers: ['control'] },
-  'desktop:macos': { code: 'Digit3', modifiers: ['primary'] },
-  'desktop:linux': { code: 'Digit3', modifiers: ['control'] }
+  'desktop:windows': { code: 'Digit1', modifiers: ['control'] },
+  'desktop:macos': { code: 'Digit1', modifiers: ['primary'] },
+  'desktop:linux': { code: 'Digit1', modifiers: ['control'] }
+}
+
+const MODEL_CYCLE_PREV_DEFAULTS = {
+  'desktop:windows': { code: 'Digit2', modifiers: ['control'] },
+  'desktop:macos': { code: 'Digit2', modifiers: ['primary'] },
+  'desktop:linux': { code: 'Digit2', modifiers: ['control'] }
 }
 
 /**
@@ -263,6 +270,27 @@ export function apply(ctx) {
 
   // ── Preferences ───────────────────────────────────────────────────────────
   const prefs = createPrefs(safeStorage())
+
+  // One-time machine provisioning (2026-10-23) + scope migration (2026-10-24):
+  // seed the configured cycle when the stored scope is empty; when it still
+  // holds the value this install provisioned yesterday, migrate it — the
+  // catalog gained a second GLM provider, so the bare `glm` term now matches
+  // One-time machine provisioning (2026-10-23) + scope migrations (2026-10-24):
+  // seed the configured cycle when the stored scope is empty; migrate values
+  // this install provisioned earlier — first the bare-term scope, then the
+  // provider-qualified one — to the model picker's exact `provider/model` ids.
+  // Deliberate user edits (anything else, including blank) are left intact.
+  const TARGET_SCOPE = 'deepseek-account/deepseek-flash,openai-codex/gpt-6.1-sol,zai-coding-cn/glm-5.3-flash'
+  if (!prefs.getSnapshot().cycleModelsSeeded) {
+    if (prefs.getSnapshot().cycleModels === '') prefs.set('cycleModels', TARGET_SCOPE)
+    prefs.set('cycleModelsSeeded', true)
+  } else if (
+    prefs.getSnapshot().cycleModels === 'sol,deepseek-flash,glm' ||
+    prefs.getSnapshot().cycleModels === 'sol,deepseek-flash,zai-coding-cn glm-5.3-flash'
+  ) {
+    prefs.set('cycleModels', TARGET_SCOPE)
+  }
+
   if (typeof window !== 'undefined') {
     const onStorage = (event) => {
       prefs.adopt(event)
@@ -478,7 +506,46 @@ export function apply(ctx) {
           // Read the scope at keypress time so a settings-page edit applies to
           // the very next press without remounting anything.
           const scope = typeof prefs.getSnapshot().cycleModels === 'string' ? prefs.getSnapshot().cycleModels : ''
-          void cycleModel(ctx, sessionId, scope).then(
+          void cycleModel(ctx, sessionId, scope, 1).then(
+            (name) => {
+              notices.show(t('toast.model', { name }))
+            },
+            (error) => {
+              report(error, 'toast.modelUnavailable')
+            }
+          )
+        }
+      }
+    }
+  })
+
+  register({
+    id: 'keyboard-shortcut.cycle-model-previous',
+    label: () => t('command.cycleModelPrevious'),
+    aliases: ['previous model', 'switch model back'],
+    defaults: MODEL_CYCLE_PREV_DEFAULTS,
+    regions: ['page', 'editable'],
+    modals: [],
+    resolve: () => {
+      const sessionId = currentSessionId()
+      const sessions = ctx.get('sessions')
+      if (sessionId === undefined || sessions?.binding?.(sessionId) === undefined) {
+        return { status: 'blocked', reason: t('toast.noSession') }
+      }
+      // Addressed subagent sessions cannot change their own model; their
+      // selection belongs to the parent.
+      if (sessions.subagentAddress?.(sessionId) !== undefined) {
+        return { status: 'blocked', reason: t('toast.modelUnavailable') }
+      }
+      if (ctx.get('modelDirectories') === undefined) {
+        return { status: 'blocked', reason: t('toast.modelUnavailable') }
+      }
+      return {
+        status: 'handled',
+        run: () => {
+          // Same scope at keypress time as the forward cycle, opposite step.
+          const scope = typeof prefs.getSnapshot().cycleModels === 'string' ? prefs.getSnapshot().cycleModels : ''
+          void cycleModel(ctx, sessionId, scope, -1).then(
             (name) => {
               notices.show(t('toast.model', { name }))
             },
@@ -698,6 +765,32 @@ function createService(ctx, prefs, t, notices, warn) {
     subscribePrefs: (listener) => prefs.subscribe(listener),
     setPref: (key, value) => {
       prefs.set(key, value)
+    },
+
+    /**
+     * Load the model catalog as cycle-pickable rows.
+     *
+     * Reads the same shared directory the composer's model seat renders from,
+     * so the picker always mirrors what the session can actually route to.
+     * Rows are grouped by provider in the picker's display order.
+     *
+     * @returns Rows grouped by provider, or `undefined` when this composition
+     * has no model directory (the page then falls back to the scope text).
+     */
+    loadCycleCatalog: async () => {
+      const directories = ctx.get('modelDirectories')
+      if (directories === undefined) return undefined
+      await directories.catalog.load()
+      const value = directories.catalog.store.getSnapshot().value
+      return (value?.groups ?? []).map((group) => ({
+        provider: group.id,
+        providerLabel: group.name ?? group.label ?? group.id,
+        models: (group.models ?? []).map((model) => ({
+          key: `${group.id}/${model.id}`,
+          id: model.id,
+          name: model.name ?? model.id
+        }))
+      }))
     },
 
     describeBinding: (binding) => ctx.shortcuts.describeBinding(binding),

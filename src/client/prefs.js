@@ -44,11 +44,18 @@ export const DEFAULTS = Object.freeze({
   /** Give Ctrl+/ to this plugin's Settings page. See `open-settings.js`. */
   takeOverShortcutKey: true,
   /**
-   * Restrict the model cycle to models whose id, name, or provider contains
-   * one of these comma-separated texts. Empty cycles every model. See
-   * `model-cycle.js`.
+   * Restrict the model cycle. The settings page's model picker writes exact
+   * `provider/model` ids joined by commas; legacy free-text terms still match
+   * as substrings. Empty cycles every model. See `model-cycle.js`.
    */
-  cycleModels: ''
+  cycleModels: 'deepseek-account/deepseek-flash,openai-codex/gpt-6.1-sol,zai-coding-cn/glm-5.3-flash',
+  /**
+   * One-time machine provisioning marker for the cycle scope (2026-10-23).
+   * The mounted client seeds `cycleModels` exactly once when the stored scope
+   * is still empty; the flag keeps later deliberate edits (including blanking
+   * the scope) from being re-seeded. Not rendered by the settings page.
+   */
+  cycleModelsSeeded: false
 })
 
 /**

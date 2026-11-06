@@ -59,7 +59,9 @@ export const en = {
   // Model cycling.
   'section.cycle.title': 'Model cycling',
   'section.cycle.description':
-    'Restrict the model shortcut to a subset of the catalog. Matching is a case-insensitive substring of the model id, its display name, or the provider id.',
+    'Pick which models the model shortcut cycles through. The list mirrors the composer\'s model catalog.',
+  'cycle.hint': 'Nothing checked cycles every model.',
+  'cycle.unavailable': 'Model catalog unavailable — falling back to the scope text.',
   'input.cycle.label': 'Cycle scope',
   'input.cycle.placeholder': 'e.g. flash, glm',
   'input.cycle.hint': 'Empty cycles every model.',
@@ -82,6 +84,7 @@ export const en = {
   'command.effortUp': 'Increase reasoning effort',
   'command.effortDown': 'Decrease reasoning effort',
   'command.cycleModel': 'Cycle to the next model',
+  'command.cycleModelPrevious': 'Cycle to the previous model',
   'command.previousInput': 'Go to previous input',
   'command.nextInput': 'Go to next input',
   'command.statusPage': 'Open the DeepSeek status page',
@@ -143,8 +146,9 @@ export const zh = {
   'group.menus': '菜单与对话框',
 
   'section.cycle.title': '模型循环',
-  'section.cycle.description':
-    '把模型快捷键限制在目录的一部分里。匹配方式：对模型 id、显示名称或服务商 id 做不区分大小写的子串匹配。',
+  'section.cycle.description': '勾选模型快捷键要循环的模型，列表与输入框的模型目录一致。',
+  'cycle.hint': '不勾选 = 在全部模型间循环。',
+  'cycle.unavailable': '模型目录不可用，已回退到文本规则。',
   'input.cycle.label': '循环范围',
   'input.cycle.placeholder': '例如：flash, glm',
   'input.cycle.hint': '留空表示在全部模型间循环。',
@@ -163,6 +167,7 @@ export const zh = {
   'command.effortUp': '提高思考强度',
   'command.effortDown': '降低思考强度',
   'command.cycleModel': '切换到下一个模型',
+  'command.cycleModelPrevious': '切换到上一个模型',
   'command.previousInput': '跳到上一条输入',
   'command.nextInput': '跳到下一条输入',
   'command.statusPage': '打开 DeepSeek 服务状态页',

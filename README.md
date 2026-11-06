@@ -61,9 +61,10 @@ sections:
 | Shortcut | Action | Platforms |
 |---|---|---|
 | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Cycle to the next permission mode | Desktop Windows, macOS |
-| <kbd>Ctrl</kbd>+<kbd>1</kbd> | Lower the reasoning effort one level | Desktop |
-| <kbd>Ctrl</kbd>+<kbd>2</kbd> | Raise the reasoning effort one level | Desktop |
-| <kbd>Cmd</kbd>+<kbd>3</kbd> (macOS) / <kbd>Ctrl</kbd>+<kbd>3</kbd> | Cycle to the next model, wrapping at the end | Desktop |
+| <kbd>Cmd</kbd>+<kbd>1</kbd> (macOS) / <kbd>Ctrl</kbd>+<kbd>1</kbd> | Cycle to the next model, wrapping at the end | Desktop |
+| <kbd>Cmd</kbd>+<kbd>2</kbd> (macOS) / <kbd>Ctrl</kbd>+<kbd>2</kbd> | Cycle to the previous model, wrapping at the start | Desktop |
+| <kbd>Cmd</kbd>+<kbd>3</kbd> (macOS) / <kbd>Ctrl</kbd>+<kbd>3</kbd> | Lower the reasoning effort one level | Desktop |
+| <kbd>Cmd</kbd>+<kbd>4</kbd> (macOS) / <kbd>Ctrl</kbd>+<kbd>4</kbd> | Raise the reasoning effort one level | Desktop |
 | <kbd>Alt</kbd>+<kbd>A</kbd> | Open the DeepSeek status page in the sidebar browser | Desktop |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Expand or collapse the task list | Desktop |
 | <kbd>PgUp</kbd> | Go to the previous input | All (fixed) |
@@ -90,13 +91,14 @@ The switch is off by default.
 
 ## Configuration
 
-The plugin reads two preferences from browser storage. Both are off-by-default
+The plugin reads three preferences from browser storage. Both are off-by-default
 except the shortcut takeover, and both are per device.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `optimizeComposerKeys` | `false` | Rotate the composer's Enter gestures |
 | `takeOverShortcutKey` | `true` | Give <kbd>Ctrl</kbd>+<kbd>/</kbd> to this plugin |
+| `cycleModels` | three model ids | The model cycle's selection. The settings page's model picker writes exact `provider/model` ids (comma-separated); legacy substring rules still match. Empty = every model |
 
 Preferences live in `localStorage` under `dsh.keyboard-shortcut.v1`, beside the
 key bindings DSH itself stores per device. They are not in the Host settings

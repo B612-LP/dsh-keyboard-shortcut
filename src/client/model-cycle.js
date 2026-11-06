@@ -52,11 +52,16 @@ function orderedGroups(groups) {
  * Flatten the catalog into the cycle's ordered model list.
  *
  * @param groups - Model catalog groups from the directory snapshot.
- * @returns One entry per model: its provider id and the catalog model object.
+ * @returns One entry per model: its provider id, the provider's display
+ * label, and the catalog model object.
  */
 function orderedModels(groups) {
   return orderedGroups(groups).flatMap((group) =>
-    group.models.map((model) => ({ provider: group.id, model }))
+    group.models.map((model) => ({
+      provider: group.id,
+      providerName: group.name ?? group.label ?? group.id,
+      model
+    }))
   )
 }
 
@@ -82,7 +87,12 @@ export function scopeTerms(scope) {
  *
  * A term matches when it is a substring of the model id, the display name, or
  * the provider id — so `flash` admits every flash model across providers,
- * while `glm` narrows to one provider's models.
+ * A term containing `/` is an exact `provider/model` id — the settings page's
+ * model picker serializes its checkboxes this way, so a selection stays
+ * lossless no matter what else the catalog gains. Any other term is a
+ * case-insensitive substring of the model id, the display name, or the
+ * provider id — so `flash` admits every flash model across providers, while
+ * `glm` narrows to one provider's models.
  *
  * @param entry - An ordered-model entry.
  * @param terms - Lowercase terms from {@link scopeTerms}.
@@ -91,11 +101,13 @@ export function scopeTerms(scope) {
 export function matchesScope(entry, terms) {
   if (terms.length === 0) return true
   const haystack = `${entry.provider} ${entry.model.id} ${entry.model.name ?? ''}`.toLowerCase()
-  return terms.some((term) => haystack.includes(term))
+  const exact = `${entry.provider}/${entry.model.id}`.toLowerCase()
+  return terms.some((term) => (term.includes('/') ? term === exact : haystack.includes(term)))
 }
 
 /**
- * Move a session to the next model in display order, wrapping to the first.
+ * Move a session to the next (or previous) model in display order, wrapping at
+ * both ends.
  *
  * @param ctx - The client plugin context. Must carry `sessions` and
  * `modelDirectories`.
@@ -103,12 +115,16 @@ export function matchesScope(entry, terms) {
  * @param scope - Optional restriction: cycle only models whose id, name, or
  * provider contains one of these comma-separated texts. Empty or `undefined`
  * cycles every model in the catalog.
+ * @param direction - `1` (default) advances to the next model; `-1` steps back
+ * to the previous one. Both wrap: past the end returns to the first model, and
+ * before the start returns to the last. An unlisted or absent current
+ * selection starts the cycle at the first model in either direction.
  * @returns The applied selection's display label: the model name, joined with
  * the applied effort's name when one was set explicitly.
  * @throws When the catalog lists no models, nothing matches the scope, or the
  * Host rejects the change.
  */
-export async function cycleModel(ctx, sessionId, scope) {
+export async function cycleModel(ctx, sessionId, scope, direction = 1) {
   const directories = ctx.get('modelDirectories')
   if (directories === undefined) throw new Error('the model directory is not available in this deployment')
   const directory = directories.directoryFor(sessionId)
@@ -138,9 +154,10 @@ export async function cycleModel(ctx, sessionId, scope) {
       : models.findIndex((entry) => entry.provider === selection.provider && entry.model.id === selection.model)
 
   // An unlisted current selection (or none at all) simply starts the cycle at
-  // the first model; a listed one advances and wraps at the end, which is the
-  // point of a cycle.
-  const target = models[(index + 1) % models.length]
+  // the first model; a listed one steps by `direction` and wraps at both ends,
+  // which is the point of a cycle.
+  const step = direction === -1 ? -1 : 1
+  const target = models[index === -1 ? 0 : (index + step + models.length) % models.length]
   if (target === undefined) {
     const error = new Error('the catalog lists no models')
     error.code = 'model-none'
@@ -169,5 +186,17 @@ export async function cycleModel(ctx, sessionId, scope) {
 
   const effortName =
     effort === undefined ? undefined : targetReasoning.efforts.find((level) => level.id === effort)?.name ?? effort
-  return effortName === undefined ? target.model.name : `${target.model.name} · ${effortName}`
+
+  // Two providers can expose the same model under the same id or display name
+  // (two GLM plans both listing "GLM-5.3-Flash", for example), and a toast
+  // that repeats the bare name cannot tell them apart. Match on the id as
+  // well as the name — the id is what the config pins, the name is what the
+  // toast shows. Only then does the label carry the provider's display name;
+  // otherwise it stays short.
+  const ambiguous = models.some(
+    (entry) =>
+      entry !== target && (entry.model.id === target.model.id || entry.model.name === target.model.name)
+  )
+  const label = ambiguous ? `${target.model.name}（${target.providerName}）` : target.model.name
+  return effortName === undefined ? label : `${label} · ${effortName}`
 }

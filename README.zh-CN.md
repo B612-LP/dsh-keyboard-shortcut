@@ -45,9 +45,10 @@ dsh plugin --profile <profile> add dsh-keyboard-shortcut
 | 快捷键 | 操作 | 平台 |
 |---|---|---|
 | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | 切换到下一个权限模式 | 桌面版 Windows、macOS |
-| <kbd>Ctrl</kbd>+<kbd>1</kbd> | 降低一档思考强度 | 桌面版 |
-| <kbd>Ctrl</kbd>+<kbd>2</kbd> | 提高一档思考强度 | 桌面版 |
-| <kbd>Cmd</kbd>+<kbd>3</kbd>（macOS）/ <kbd>Ctrl</kbd>+<kbd>3</kbd> | 切换到下一个模型（到末尾后回到第一个） | 桌面版 |
+| <kbd>Cmd</kbd>+<kbd>1</kbd>（macOS）/ <kbd>Ctrl</kbd>+<kbd>1</kbd> | 切换到下一个模型（到末尾后回到第一个） | 桌面版 |
+| <kbd>Cmd</kbd>+<kbd>2</kbd>（macOS）/ <kbd>Ctrl</kbd>+<kbd>2</kbd> | 切换到上一个模型（越过开头回到最后一个） | 桌面版 |
+| <kbd>Cmd</kbd>+<kbd>3</kbd>（macOS）/ <kbd>Ctrl</kbd>+<kbd>3</kbd> | 降低一档思考强度 | 桌面版 |
+| <kbd>Cmd</kbd>+<kbd>4</kbd>（macOS）/ <kbd>Ctrl</kbd>+<kbd>4</kbd> | 提高一档思考强度 | 桌面版 |
 | <kbd>Alt</kbd>+<kbd>A</kbd> | 在侧边栏浏览器中打开 DeepSeek 服务状态页 | 桌面版 |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> | 展开或收起任务清单 | 桌面版 |
 | <kbd>PgUp</kbd> | 跳到上一条输入 | 全部（直接读取） |
@@ -70,12 +71,13 @@ dsh plugin --profile <profile> add dsh-keyboard-shortcut
 
 ## 配置
 
-插件从浏览器存储读取两个偏好项。除快捷键接管外均默认关闭，且均为按设备保存。
+插件从浏览器存储读取三个偏好项。除快捷键接管外均默认关闭，且均为按设备保存。
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
 | `optimizeComposerKeys` | `false` | 轮换输入框的 Enter 手势 |
 | `takeOverShortcutKey` | `true` | 将 <kbd>Ctrl</kbd>+<kbd>/</kbd> 交给本插件 |
+| `cycleModels` | 三个模型 id | 模型循环的选择集。设置页的模型勾选框写入精确的 `provider/model` id（逗号分隔）；也兼容旧的子串规则文本。留空 = 全部模型 |
 
 偏好项保存在 `localStorage` 的 `dsh.keyboard-shortcut.v1` 中，与 DSH 自身按设备保存的按键配置放在一起。它们不在宿主设置文档中，因此一台机器的选择不会改写另一台机器的。
 

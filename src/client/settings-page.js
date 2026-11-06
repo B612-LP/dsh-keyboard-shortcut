@@ -68,7 +68,14 @@ const CSS = {
   switchKnob: 'dshKbd_switchKnob',
   switchOn: 'dshKbd_switchOn',
   input: 'dshKbd_input',
-  inputHint: 'dshKbd_inputHint'
+  inputHint: 'dshKbd_inputHint',
+  cycleList: 'dshKbd_cycleList',
+  cycleGroup: 'dshKbd_cycleGroup',
+  cycleGroupTitle: 'dshKbd_cycleGroupTitle',
+  cycleRow: 'dshKbd_cycleRow',
+  cycleCheck: 'dshKbd_cycleCheck',
+  cycleName: 'dshKbd_cycleName',
+  cycleId: 'dshKbd_cycleId'
 }
 
 const STYLESHEET = `
@@ -101,6 +108,13 @@ const STYLESHEET = `
 .${CSS.input}:focus{outline:none;border-color:var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}
 .${CSS.input}::placeholder{color:var(--dsw-alias-label-dimmed,var(--dsw-alias-label-tertiary))}
 .${CSS.inputHint}{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;margin:2px 0 0}
+.${CSS.cycleList}{display:flex;flex-direction:column;gap:10px;padding:4px 0}
+.${CSS.cycleGroup}{display:flex;flex-direction:column}
+.${CSS.cycleGroupTitle}{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;text-transform:uppercase;letter-spacing:.04em;padding:2px 0}
+.${CSS.cycleRow}{display:flex;align-items:center;gap:8px;min-height:30px;cursor:pointer;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}
+.${CSS.cycleCheck}{accent-color:var(--dsw-alias-brand-primary);width:15px;height:15px;flex:none;cursor:pointer;margin:0}
+.${CSS.cycleName}{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.${CSS.cycleId}{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;margin-left:auto;padding-left:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 `
 
 /**
@@ -232,6 +246,135 @@ function TextPreferenceRow(props) {
         hint === undefined ? null : h('p', { className: CSS.inputHint }, hint)
       )
     )
+  )
+}
+
+/**
+ * Mirror of the cycle's scope matcher (see `model-cycle.js`): a term with a
+ * slash is an exact `provider/model` id, anything else is a case-insensitive
+ * substring of the provider id, the model id, or the display name.
+ *
+ * @param provider - Provider id.
+ * @param id - Model id.
+ * @param name - Display name.
+ * @param terms - Lowercase scope terms.
+ * @returns Whether the scope admits this model.
+ */
+function scopeAdmits(provider, id, name, terms) {
+  const haystack = `${provider} ${id} ${name ?? ''}`.toLowerCase()
+  const exact = `${provider}/${id}`.toLowerCase()
+  return terms.some((term) => (term.includes('/') ? term === exact : haystack.includes(term)))
+}
+
+/**
+ * The model picker for the cycle section.
+ *
+ * One checkbox per catalog model, grouped by provider, reading the same
+ * shared catalog the composer's model seat renders from. The checked state
+ * mirrors what the current scope actually admits — exact `provider/model`
+ * terms by id, legacy text terms by their matches — so the boxes always show
+ * the cycle's real membership, and the first toggle serializes that same
+ * membership into exact `provider/model` ids. Nothing checked keeps the
+ * historic meaning: cycle every model. When the model directory is
+ * unavailable the picker falls back to the legacy scope text input.
+ *
+ * @param props - Service faces, current prefs, and the locale reader.
+ * @returns The picker element tree.
+ */
+function CycleModelPicker(props) {
+  const { service, prefs, t } = props
+  const [groups, setGroups] = useState(undefined)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    void Promise.resolve(
+      typeof service.loadCycleCatalog === 'function' ? service.loadCycleCatalog() : undefined
+    ).then(
+      (result) => {
+        if (alive) setGroups(Array.isArray(result) && result.length > 0 ? result : undefined)
+      },
+      () => {
+        if (alive) setFailed(true)
+      }
+    )
+    return () => {
+      alive = false
+    }
+  }, [service])
+
+  const terms = useMemo(() => {
+    const raw = typeof prefs.cycleModels === 'string' ? prefs.cycleModels : ''
+    return raw.split(',').map((term) => term.trim().toLowerCase()).filter((term) => term.length > 0)
+  }, [prefs.cycleModels])
+
+  const admitted = useMemo(() => {
+    const ids = new Set()
+    for (const group of groups ?? []) {
+      for (const model of group.models) {
+        // An empty scope cycles every model, so every box shows checked.
+        if (terms.length === 0 || scopeAdmits(group.provider, model.id, model.name, terms)) {
+          ids.add(model.key.toLowerCase())
+        }
+      }
+    }
+    return ids
+  }, [groups, terms])
+
+  if (groups === undefined) {
+    return h(TextPreferenceRow, {
+      label: t('input.cycle.label'),
+      description: failed ? t('cycle.unavailable') : t('input.cycle.description'),
+      hint: t('input.cycle.hint'),
+      placeholder: t('input.cycle.placeholder'),
+      value: typeof prefs.cycleModels === 'string' ? prefs.cycleModels : '',
+      onChange: (next) => {
+        service.setPref('cycleModels', next)
+      }
+    })
+  }
+
+  const toggle = (key) => {
+    const lower = key.toLowerCase()
+    const next = []
+    for (const group of groups) {
+      for (const model of group.models) {
+        const id = model.key.toLowerCase()
+        if (id === lower) continue
+        if (admitted.has(id)) next.push(model.key)
+      }
+    }
+    if (!admitted.has(lower)) next.push(key)
+    service.setPref('cycleModels', next.join(', '))
+  }
+
+  return h(
+    'div',
+    { className: CSS.cycleList },
+    groups.map((group) =>
+      h(
+        'div',
+        { key: group.provider, className: CSS.cycleGroup },
+        h('div', { className: CSS.cycleGroupTitle }, group.providerLabel),
+        group.models.map((model) =>
+          h(
+            'label',
+            { key: model.key, className: CSS.cycleRow },
+            h('input', {
+              type: 'checkbox',
+              className: CSS.cycleCheck,
+              checked: admitted.has(model.key.toLowerCase()),
+              onChange: () => {
+                toggle(model.key)
+              }
+            }),
+            h('span', { className: CSS.cycleName }, model.name),
+            h('span', { className: CSS.cycleId }, model.key)
+          )
+        )
+      )
+    ),
+    h('p', { className: CSS.inputHint }, t('cycle.hint'))
   )
 }
 
@@ -498,16 +641,7 @@ export function createSettingsPage(service) {
         { className: CSS.section },
         h('h3', { className: CSS.sectionTitle }, t('section.cycle.title')),
         h('p', { className: CSS.sectionText }, t('section.cycle.description')),
-        h(TextPreferenceRow, {
-          label: t('input.cycle.label'),
-          description: t('input.cycle.description'),
-          hint: t('input.cycle.hint'),
-          placeholder: t('input.cycle.placeholder'),
-          value: typeof prefs.cycleModels === 'string' ? prefs.cycleModels : '',
-          onChange: (next) => {
-            service.setPref('cycleModels', next)
-          }
-        })
+        h(CycleModelPicker, { service, prefs, t })
       ),
 
       h(
