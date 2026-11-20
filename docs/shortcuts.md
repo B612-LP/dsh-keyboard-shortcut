@@ -109,7 +109,7 @@ order — and wraps to the first after the last.
   already shows — the catalog default — because the read goes through the same
   shared directory the picker renders from.
 - In either direction, each switch uses the target model's `high` if offered,
-  otherwise `low` if offered, otherwise the target's default. A target without
+  otherwise `medium` if offered, otherwise the target's default. A target without
   reasoning control omits the effort entirely. A fallback does not carry over
   to the next switch; the separate reasoning-effort shortcuts still adjust the
   current model independently.

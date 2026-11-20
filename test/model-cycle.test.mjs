@@ -104,29 +104,29 @@ describe('cycleModel', () => {
     assert.deepEqual(calls, [{ provider: 'deepseek-account', model: 'account-chat', reasoningEffort: 'high' }])
   })
 
-  it('uses low before the target default and returns to high on the next switch', async () => {
+  it('uses medium before the target default and returns to high on the next switch', async () => {
     const groups = [
       { id: 'p', models: [model('wide', { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' })] },
-      { id: 'q', models: [model('narrow', { efforts: ['low', 'medium'], defaultEffort: 'medium' })] }
+      { id: 'q', models: [model('narrow', { efforts: ['low', 'medium', 'default'], defaultEffort: 'default' })] }
     ]
     const projected = { next: { provider: 'p', model: 'wide', reasoningEffort: 'high' } }
     const { ctx, calls } = contextFor({ groups, projected })
-    assert.equal(await cycleModel(ctx, 's1'), 'NARROW · LOW')
-    assert.deepEqual(calls[0], { provider: 'q', model: 'narrow', reasoningEffort: 'low' })
+    assert.equal(await cycleModel(ctx, 's1'), 'NARROW · MEDIUM')
+    assert.deepEqual(calls[0], { provider: 'q', model: 'narrow', reasoningEffort: 'medium' })
 
     projected.next = calls[0]
     assert.equal(await cycleModel(ctx, 's1', undefined, -1), 'WIDE · HIGH')
     assert.deepEqual(calls[1], { provider: 'p', model: 'wide', reasoningEffort: 'high' })
   })
 
-  it('uses the target default when it offers neither high nor low', async () => {
+  it('uses the target default rather than low when neither high nor medium is offered', async () => {
     const groups = [
-      { id: 'p', models: [model('wide', { efforts: ['medium', 'high'] })] },
-      { id: 'q', models: [model('narrow', { efforts: ['medium', 'default'], defaultEffort: 'default' })] }
+      { id: 'p', models: [model('wide', { efforts: ['low', 'high'] })] },
+      { id: 'q', models: [model('narrow', { efforts: ['low', 'default'], defaultEffort: 'default' })] }
     ]
     const { ctx, calls } = contextFor({
       groups,
-      projected: { next: { provider: 'p', model: 'wide', reasoningEffort: 'medium' } }
+      projected: { next: { provider: 'p', model: 'wide', reasoningEffort: 'low' } }
     })
     assert.equal(await cycleModel(ctx, 's1'), 'NARROW · DEFAULT')
     assert.deepEqual(calls, [{ provider: 'q', model: 'narrow', reasoningEffort: 'default' }])
@@ -135,7 +135,7 @@ describe('cycleModel', () => {
   for (const [scenario, options] of [
     ['has no reasoning control', undefined],
     ['advertises no levels', { efforts: [], defaultEffort: 'default' }],
-    ['offers neither preferred level nor a default', { efforts: ['medium'] }]
+    ['offers neither preferred level nor a default', { efforts: ['low'] }]
   ]) {
     it(`leaves effort unset when the target ${scenario}`, async () => {
       const groups = [

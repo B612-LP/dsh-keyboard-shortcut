@@ -24,7 +24,7 @@
  *
  * ## Reasoning effort across a switch
  *
- * Each switch independently prefers an advertised `high`, then `low`, then
+ * Each switch independently prefers an advertised `high`, then `medium`, then
  * the target model's default. The source model's effort never carries over.
  */
 
@@ -165,7 +165,7 @@ export async function cycleModel(ctx, sessionId, scope, direction = 1) {
   const levels = targetReasoning?.efforts ?? []
   const effort = levels.length === 0
     ? undefined
-    : ['high', 'low'].find((id) => levels.some((level) => level.id === id)) ?? targetReasoning.defaultEffort
+    : ['high', 'medium'].find((id) => levels.some((level) => level.id === id)) ?? targetReasoning.defaultEffort
 
   const result = await directory.select({
     provider: target.provider,
