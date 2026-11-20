@@ -108,10 +108,11 @@ order — and wraps to the first after the last.
 - A conversation before its first message cycles from the model the seat
   already shows — the catalog default — because the read goes through the same
   shared directory the picker renders from.
-- The current reasoning effort rides along only when the target model
-  advertises the same level id; otherwise the switch applies the target
-  model's own default, and a target without reasoning control omits the
-  effort entirely.
+- In either direction, each switch uses the target model's `high` if offered,
+  otherwise `low` if offered, otherwise the target's default. A target without
+  reasoning control omits the effort entirely. A fallback does not carry over
+  to the next switch; the separate reasoning-effort shortcuts still adjust the
+  current model independently.
 - A catalog with no second model shows "No other model is available to cycle
   to." and changes nothing.
 - **The cycle scope is configurable** on the settings page ("Model cycling"):

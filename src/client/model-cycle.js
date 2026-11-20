@@ -24,14 +24,11 @@
  *
  * ## Reasoning effort across a switch
  *
- * A reasoning effort belongs to a model's own ladder, so carrying one across a
- * switch needs care: the current effort rides along only when the target model
- * advertises the same level id; otherwise the switch omits the effort and the
- * Host resolves the target model's own default. A blank session with no
- * selection at all starts the cycle from the first model with a fresh default.
+ * Each switch independently prefers an advertised `high`, then `low`, then
+ * the target model's default. The source model's effort never carries over.
  */
 
-import { readSelection, reasoningFor } from './effort-step.js'
+import { readSelection } from './effort-step.js'
 
 /**
  * Sort providers the way the composer's picker displays them.
@@ -164,18 +161,11 @@ export async function cycleModel(ctx, sessionId, scope, direction = 1) {
     throw error
   }
 
-  // The current effort rides along only when the target model advertises the
-  // same level; otherwise the switch falls back to the target's own default,
-  // and a model with no reasoning control omits the effort entirely.
-  const currentReasoning = selection === undefined ? undefined : reasoningFor(state.groups ?? [], selection)
-  const currentEffort = selection?.reasoningEffort ?? currentReasoning?.defaultEffort
   const targetReasoning = target.model.reasoning
-  const effort =
-    targetReasoning === undefined || targetReasoning.efforts.length === 0
-      ? undefined
-      : currentEffort !== undefined && targetReasoning.efforts.some((level) => level.id === currentEffort)
-        ? currentEffort
-        : targetReasoning.defaultEffort
+  const levels = targetReasoning?.efforts ?? []
+  const effort = levels.length === 0
+    ? undefined
+    : ['high', 'low'].find((id) => levels.some((level) => level.id === id)) ?? targetReasoning.defaultEffort
 
   const result = await directory.select({
     provider: target.provider,
@@ -185,7 +175,7 @@ export async function cycleModel(ctx, sessionId, scope, direction = 1) {
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
 
   const effortName =
-    effort === undefined ? undefined : targetReasoning.efforts.find((level) => level.id === effort)?.name ?? effort
+    effort === undefined ? undefined : levels.find((level) => level.id === effort)?.name ?? effort
 
   // Two providers can expose the same model under the same id or display name
   // (two GLM plans both listing "GLM-5.3-Flash", for example), and a toast

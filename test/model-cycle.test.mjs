@@ -2,8 +2,8 @@
  * Unit tests for model cycling.
  *
  * The behaviour that matters: the cycle order matches the composer picker's
- * display order, it wraps at the end, and a reasoning effort rides along only
- * when the target model advertises the same level. A blank session — no
+ * display order, it wraps at the end, and it picks high, then low, then the
+ * target model's default on every switch. A blank session — no
  * projection frame yet — cycles from the directory's effective default, the
  * same selection the seat shows.
  */
@@ -91,8 +91,8 @@ describe('cycleModel', () => {
       groups: catalog,
       projected: { next: { provider: 'deepseek-official', model: 'official-chat', reasoningEffort: 'low' } }
     })
-    assert.equal(await cycleModel(ctx, 's1'), 'OTHER-CHAT · LOW')
-    assert.deepEqual(calls, [{ provider: 'other', model: 'other-chat', reasoningEffort: 'low' }])
+    assert.equal(await cycleModel(ctx, 's1'), 'OTHER-CHAT · HIGH')
+    assert.deepEqual(calls, [{ provider: 'other', model: 'other-chat', reasoningEffort: 'high' }])
   })
 
   it('wraps from the last model to the first', async () => {
@@ -104,31 +104,52 @@ describe('cycleModel', () => {
     assert.deepEqual(calls, [{ provider: 'deepseek-account', model: 'account-chat', reasoningEffort: 'high' }])
   })
 
-  it('drops an effort the target model does not advertise and uses its default', async () => {
+  it('uses low before the target default and returns to high on the next switch', async () => {
     const groups = [
       { id: 'p', models: [model('wide', { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' })] },
       { id: 'q', models: [model('narrow', { efforts: ['low', 'medium'], defaultEffort: 'medium' })] }
     ]
-    const { ctx, calls } = contextFor({
-      groups,
-      projected: { next: { provider: 'p', model: 'wide', reasoningEffort: 'high' } }
-    })
-    await cycleModel(ctx, 's1')
-    assert.deepEqual(calls, [{ provider: 'q', model: 'narrow', reasoningEffort: 'medium' }])
+    const projected = { next: { provider: 'p', model: 'wide', reasoningEffort: 'high' } }
+    const { ctx, calls } = contextFor({ groups, projected })
+    assert.equal(await cycleModel(ctx, 's1'), 'NARROW · LOW')
+    assert.deepEqual(calls[0], { provider: 'q', model: 'narrow', reasoningEffort: 'low' })
+
+    projected.next = calls[0]
+    assert.equal(await cycleModel(ctx, 's1', undefined, -1), 'WIDE · HIGH')
+    assert.deepEqual(calls[1], { provider: 'p', model: 'wide', reasoningEffort: 'high' })
   })
 
-  it('omits the effort entirely for a target without reasoning control', async () => {
+  it('uses the target default when it offers neither high nor low', async () => {
     const groups = [
-      { id: 'p', models: [model('thinker', { efforts: ['low', 'high'], defaultEffort: 'low' })] },
-      { id: 'q', models: [model('plain')] }
+      { id: 'p', models: [model('wide', { efforts: ['medium', 'high'] })] },
+      { id: 'q', models: [model('narrow', { efforts: ['medium', 'default'], defaultEffort: 'default' })] }
     ]
     const { ctx, calls } = contextFor({
       groups,
-      projected: { next: { provider: 'p', model: 'thinker', reasoningEffort: 'high' } }
+      projected: { next: { provider: 'p', model: 'wide', reasoningEffort: 'medium' } }
     })
-    assert.equal(await cycleModel(ctx, 's1'), 'PLAIN')
-    assert.deepEqual(calls, [{ provider: 'q', model: 'plain' }])
+    assert.equal(await cycleModel(ctx, 's1'), 'NARROW · DEFAULT')
+    assert.deepEqual(calls, [{ provider: 'q', model: 'narrow', reasoningEffort: 'default' }])
   })
+
+  for (const [scenario, options] of [
+    ['has no reasoning control', undefined],
+    ['advertises no levels', { efforts: [], defaultEffort: 'default' }],
+    ['offers neither preferred level nor a default', { efforts: ['medium'] }]
+  ]) {
+    it(`leaves effort unset when the target ${scenario}`, async () => {
+      const groups = [
+        { id: 'p', models: [model('thinker', { efforts: ['low', 'high'], defaultEffort: 'low' })] },
+        { id: 'q', models: [model('plain', options)] }
+      ]
+      const { ctx, calls } = contextFor({
+        groups,
+        projected: { next: { provider: 'p', model: 'thinker', reasoningEffort: 'high' } }
+      })
+      assert.equal(await cycleModel(ctx, 's1'), 'PLAIN')
+      assert.deepEqual(calls, [{ provider: 'q', model: 'plain' }])
+    })
+  }
 
   it('cycles from the directory default on a session before its first message', async () => {
     const { ctx, calls } = contextFor({
@@ -136,8 +157,8 @@ describe('cycleModel', () => {
       projected: undefined,
       directoryCurrent: { provider: 'deepseek-official', model: 'official-chat' }
     })
-    assert.equal(await cycleModel(ctx, 's1'), 'OTHER-CHAT · LOW')
-    assert.deepEqual(calls, [{ provider: 'other', model: 'other-chat', reasoningEffort: 'low' }])
+    assert.equal(await cycleModel(ctx, 's1'), 'OTHER-CHAT · HIGH')
+    assert.deepEqual(calls, [{ provider: 'other', model: 'other-chat', reasoningEffort: 'high' }])
   })
 
   it('reports a catalog with nothing to cycle to', async () => {
@@ -189,8 +210,8 @@ describe('cycleModel with a scope', () => {
       groups: catalog,
       projected: { next: { provider: 'deepseek-account', model: 'deepseek-flash', reasoningEffort: 'low' } }
     })
-    assert.equal(await cycleModel(ctx, 's1', 'flash'), 'GLM-5.3-FLASH · LOW')
-    assert.deepEqual(calls, [{ provider: 'zai-coding-cn', model: 'glm-5.3-flash', reasoningEffort: 'low' }])
+    assert.equal(await cycleModel(ctx, 's1', 'flash'), 'GLM-5.3-FLASH · HIGH')
+    assert.deepEqual(calls, [{ provider: 'zai-coding-cn', model: 'glm-5.3-flash', reasoningEffort: 'high' }])
   })
 
   it('wraps within the scope', async () => {
@@ -207,8 +228,8 @@ describe('cycleModel with a scope', () => {
       groups: catalog,
       projected: { next: { provider: 'deepseek-account', model: 'deepseek-pro', reasoningEffort: 'low' } }
     })
-    assert.equal(await cycleModel(ctx, 's1', '  FLASH , zai '), 'DEEPSEEK-FLASH · LOW')
-    assert.deepEqual(calls, [{ provider: 'deepseek-account', model: 'deepseek-flash', reasoningEffort: 'low' }])
+    assert.equal(await cycleModel(ctx, 's1', '  FLASH , zai '), 'DEEPSEEK-FLASH · HIGH')
+    assert.deepEqual(calls, [{ provider: 'deepseek-account', model: 'deepseek-flash', reasoningEffort: 'high' }])
   })
 
   it('reports an empty scope match without writing', async () => {
