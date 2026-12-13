@@ -119,18 +119,8 @@ const EFFORT_UP_DEFAULTS = {
 }
 
 /**
- * Cmd+3 on macOS, Ctrl+3 elsewhere, cycles the model.
- *
- * Desktop only, for the same reasons as the effort digits: a one-modifier
- * digit chord is not in the Web allowlist and browsers claim the low digits
- * for tab switching. The command keeps the digit row together — one press
- * steps to the next model in the picker's display order and wraps at the end.
- *
- * macOS declares `primary` rather than a literal `control`: the desktop
- * reservation check short-circuits there, and <kbd>Cmd</kbd>+<kbd>3</kbd> is
- * what a Mac keyboard expects for a command chord. Windows and Linux write
- * `control` literally, which is what `primary` resolves to on them anyway,
- * kept explicit to match the rest of this plugin.
+ * Cycle forward/backward in the saved order. Desktop only: browsers reserve
+ * single-modifier digit chords for switching tabs.
  */
 const MODEL_CYCLE_DEFAULTS = {
   'desktop:windows': { code: 'Digit1', modifiers: ['control'] },
@@ -782,15 +772,7 @@ function createService(ctx, prefs, t, notices, warn) {
       if (directories === undefined) return undefined
       await directories.catalog.load()
       const value = directories.catalog.store.getSnapshot().value
-      return (value?.groups ?? []).map((group) => ({
-        provider: group.id,
-        providerLabel: group.name ?? group.label ?? group.id,
-        models: (group.models ?? []).map((model) => ({
-          key: `${group.id}/${model.id}`,
-          id: model.id,
-          name: model.name ?? model.id
-        }))
-      }))
+      return value?.groups ?? []
     },
 
     describeBinding: (binding) => ctx.shortcuts.describeBinding(binding),

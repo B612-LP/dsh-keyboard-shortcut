@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Keyboard shortcuts",
+    "description": "Edit bindings in Settings to switch models, reasoning effort and permissions. Drag selected models to set the cycle order. Preferences are local; default model shortcuts are desktop only."
+  }
+}

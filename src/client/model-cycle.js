@@ -8,10 +8,9 @@
  * The session model directory (`ctx.get('modelDirectories')`) is the same
  * shared surface the composer's model seat renders from: its snapshot carries
  * the joined catalog (`groups`, each provider with its models) and the
- * effective `current` selection. The cycle walks the models in the order the
- * picker displays them — the account provider first, then the official one,
- * then every other provider in catalog order, each with its models in catalog
- * order — so "next" from the keyboard matches "one row down" in the menu.
+ * effective `current` selection. Exact provider/model ids define the shared order
+ * for the settings page and both shortcuts. Legacy text filters and a blank
+ * scope keep the composer's display order.
  *
  * ## Reading and writing
  *
@@ -54,7 +53,8 @@ function orderedGroups(groups) {
  */
 function orderedModels(groups) {
   return orderedGroups(groups).flatMap((group) =>
-    group.models.map((model) => ({
+    (group.models ?? []).map((model) => ({
+      key: `${group.id}/${model.id}`,
       provider: group.id,
       providerName: group.name ?? group.label ?? group.id,
       model
@@ -82,8 +82,6 @@ export function scopeTerms(scope) {
 /**
  * Whether one ordered-model entry matches any scope term.
  *
- * A term matches when it is a substring of the model id, the display name, or
- * the provider id — so `flash` admits every flash model across providers,
  * A term containing `/` is an exact `provider/model` id — the settings page's
  * model picker serializes its checkboxes this way, so a selection stays
  * lossless no matter what else the catalog gains. Any other term is a
@@ -103,7 +101,45 @@ export function matchesScope(entry, terms) {
 }
 
 /**
- * Move a session to the next (or previous) model in display order, wrapping at
+ * Resolve a single order for display and execution. Keep unavailable ids in
+ * the saved keys so a temporarily offline provider survives other edits.
+ * A legacy blank means all; an explicitly cleared picker means none.
+ */
+export function resolveCycle(groups, scope) {
+  const all = orderedModels(groups)
+  const terms = scopeTerms(scope)
+  if (scope === '[]') return { all, models: [], keys: [] }
+  if (terms.length === 0 || terms.some((term) => !term.includes('/'))) {
+    const models = all.filter((entry) => matchesScope(entry, terms))
+    return { all, models, keys: models.map((entry) => entry.key) }
+  }
+  const catalog = new Map(all.map((entry) => [entry.key.toLowerCase(), entry]))
+  const unique = [...new Set(terms)]
+  const models = unique.map((term) => catalog.get(term)).filter(Boolean)
+  return { all, models, keys: unique.map((term) => catalog.get(term)?.key ?? term) }
+}
+
+export function toggleCycleKey(keys, key) {
+  return keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key]
+}
+
+// Move onto the target's position, not just before it, in either direction.
+export function moveCycleKey(keys, fromKey, toKey) {
+  const from = keys.indexOf(fromKey)
+  const to = keys.indexOf(toKey)
+  if (from < 0 || to < 0 || from === to) return keys
+  const result = [...keys]
+  result.splice(from, 1)
+  result.splice(to, 0, fromKey)
+  return result
+}
+
+export function serializeCycle(keys) {
+  return keys.length === 0 ? '[]' : keys.join(', ')
+}
+
+/**
+ * Move a session to the next (or previous) model in saved order, wrapping at
  * both ends.
  *
  * @param ctx - The client plugin context. Must carry `sessions` and
@@ -128,8 +164,7 @@ export async function cycleModel(ctx, sessionId, scope, direction = 1) {
   await directory.load()
   const state = directory.store.getSnapshot()
 
-  const all = orderedModels(state.groups ?? [])
-  const models = all.filter((entry) => matchesScope(entry, scopeTerms(scope)))
+  const { all, models } = resolveCycle(state.groups ?? [], scope)
   if (models.length === 0) {
     const error = new Error(all.length === 0 ? 'the catalog lists no models' : 'no model matches the cycle scope')
     error.code = all.length === 0 ? 'model-none' : 'scope-empty'

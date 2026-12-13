@@ -1,8 +1,8 @@
 /**
  * Unit tests for model cycling.
  *
- * The behaviour that matters: the cycle order matches the composer picker's
- * display order, it wraps at the end, and it picks high, then low, then the
+ * The behaviour that matters: explicit order overrides the composer
+ * display order, it wraps at the end, and it picks high, then medium, then the
  * target model's default on every switch. A blank session — no
  * projection frame yet — cycles from the directory's effective default, the
  * same selection the seat shows.
@@ -11,7 +11,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { cycleModel } from '../src/client/model-cycle.js'
+import { createPrefs } from '../src/client/prefs.js'
+import { cycleModel, moveCycleKey, resolveCycle, serializeCycle, toggleCycleKey } from '../src/client/model-cycle.js'
 
 /**
  * Build a Cordis-shaped client context around the given services.
@@ -251,5 +252,60 @@ describe('cycleModel with a scope', () => {
     })
     assert.equal(await cycleModel(ctx, 's1', '  ,  '), 'B')
     assert.deepEqual(calls, [{ provider: 'p', model: 'b' }])
+  })
+})
+
+
+describe('custom cycle order', () => {
+  const groups = [
+    { id: 'p', models: [model('a'), model('b'), model('c')] },
+    { id: 'q', models: [model('a')] }
+  ]
+  const scope = 'q/a, p/c, p/a, p/b'
+
+  it('follows the same order shown in settings, forward and backward including wraparound', async () => {
+    const before = structuredClone(groups)
+    const { models } = resolveCycle(groups, scope)
+    assert.deepEqual(models.map((entry) => entry.key), ['q/a', 'p/c', 'p/a', 'p/b'])
+    for (const [index, entry] of models.entries()) {
+      for (const direction of [1, -1]) {
+        const directoryCurrent = { provider: entry.provider, model: entry.model.id }
+        const { ctx, calls } = contextFor({ groups, directoryCurrent })
+        await cycleModel(ctx, 's1', scope, direction)
+        const target = models.at((index + direction) % models.length)
+        assert.deepEqual(calls, [{ provider: target.provider, model: target.model.id }])
+      }
+    }
+    assert.deepEqual(groups, before)
+  })
+
+  it('appends new checks, removes only the unchecked key and remembers the move on reload', () => {
+    const storage = new Map()
+    const local = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) }
+    const { keys } = resolveCycle(groups, scope)
+    const moved = moveCycleKey(keys, 'p/b', 'q/a')
+    assert.deepEqual(moved, ['p/b', 'q/a', 'p/c', 'p/a'])
+    assert.deepEqual(moveCycleKey(moved, 'p/b', 'p/a'), keys)
+    const removed = toggleCycleKey(moved, 'p/c')
+    assert.deepEqual(removed, ['p/b', 'q/a', 'p/a'])
+    createPrefs(local).set('cycleModels', serializeCycle(toggleCycleKey(removed, 'p/c')))
+    const saved = createPrefs(local).getSnapshot().cycleModels
+    assert.deepEqual(resolveCycle(groups, saved).keys, ['p/b', 'q/a', 'p/a', 'p/c'])
+  })
+
+  it('skips missing ids without forgetting them or repeating differently cased ids', () => {
+    const { keys, models } = resolveCycle(groups.slice(0, 1), 'p/b, q/a, P/B, p/a')
+    assert.deepEqual(models.map((entry) => entry.key), ['p/b', 'p/a'])
+    const saved = serializeCycle(toggleCycleKey(keys, 'p/c'))
+    assert.deepEqual(resolveCycle(groups, saved).keys, ['p/b', 'q/a', 'p/a', 'p/c'])
+  })
+
+  it('does not turn clearing the last checkbox into selecting all', async () => {
+    const cleared = serializeCycle(toggleCycleKey(['p/a'], 'p/a'))
+    assert.deepEqual(resolveCycle(groups, cleared).models, [])
+    const { ctx, calls } = contextFor({ groups })
+    await assert.rejects(cycleModel(ctx, 's1', cleared), { code: 'scope-empty' })
+    assert.deepEqual(calls, [])
+    assert.equal(resolveCycle(groups, '').models.length, 4)
   })
 })

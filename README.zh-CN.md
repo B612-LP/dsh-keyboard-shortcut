@@ -77,7 +77,7 @@ dsh plugin --profile <profile> add dsh-keyboard-shortcut
 |---|---|---|
 | `optimizeComposerKeys` | `false` | 轮换输入框的 Enter 手势 |
 | `takeOverShortcutKey` | `true` | 将 <kbd>Ctrl</kbd>+<kbd>/</kbd> 交给本插件 |
-| `cycleModels` | 三个模型 id | 模型循环的选择集。设置页的模型勾选框写入精确的 `provider/model` id（逗号分隔）；也兼容旧的子串规则文本。留空 = 全部模型 |
+| `cycleModels` | 三个模型 id | 在「设置 → 快捷键 → 模型循环顺序」拖动或点击箭头排序，正反向快捷键共用该顺序。新勾选的模型追加到末尾，取消最后一项会停用循环。兼容旧文本规则和原有空白设置（全部模型）。 |
 
 偏好项保存在 `localStorage` 的 `dsh.keyboard-shortcut.v1` 中，与 DSH 自身按设备保存的按键配置放在一起。它们不在宿主设置文档中，因此一台机器的选择不会改写另一台机器的。
 

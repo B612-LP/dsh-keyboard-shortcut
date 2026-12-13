@@ -18,7 +18,7 @@ import { describe, it } from 'node:test'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { createSettingsPage } from '../src/client/settings-page.js'
+import { createSettingsPage, injectStyles, STYLESHEET } from '../src/client/settings-page.js'
 
 /** The class prefix the page uses for its rows. */
 const ROW = 'dshKbd_row'
@@ -262,4 +262,12 @@ describe('settings page rendering', () => {
     assert.match(markup, /Decrease reasoning effort/u)
     assert.equal(count(markup, 't:row.change'), 2, 'both owned rows must be editable')
   })
+})
+
+
+it('refreshes the existing stylesheet after a live plugin upgrade', () => {
+  const style = { textContent: '/* previous version */' }
+  injectStyles({ querySelector: () => style })
+  assert.equal(style.textContent, STYLESHEET)
+  assert.match(style.textContent, /\.dshKbd_order\b/)
 })

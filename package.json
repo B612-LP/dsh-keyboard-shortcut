@@ -1,17 +1,21 @@
 {
   "name": "dsh-keyboard-shortcut",
-  "version": "0.4.1-b612.2",
+  "version": "0.4.1-b612.3",
   "description": "A Keyboard Shortcuts settings page for DeepSeek Harness (DSH) with permission-mode cycling, reasoning-effort stepping, prompt navigation, and an optional composer key remap.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
     "./client": "./lib/client.js",
     "./src/*": "./src/*",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
   "files": [
+    "icon.svg",
+    "locale",
     "lib",
     "src",
     "docs",

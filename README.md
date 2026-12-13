@@ -98,7 +98,7 @@ except the shortcut takeover, and both are per device.
 |---|---|---|
 | `optimizeComposerKeys` | `false` | Rotate the composer's Enter gestures |
 | `takeOverShortcutKey` | `true` | Give <kbd>Ctrl</kbd>+<kbd>/</kbd> to this plugin |
-| `cycleModels` | three model ids | The model cycle's selection. The settings page's model picker writes exact `provider/model` ids (comma-separated); legacy substring rules still match. Empty = every model |
+| `cycleModels` | three model ids | Drag or use arrows to order checked models. The saved `provider/model` ids drive both shortcuts. New selections append; removing the last stops cycling. Legacy filters and unrestricted blank text still work. |
 
 Preferences live in `localStorage` under `dsh.keyboard-shortcut.v1`, beside the
 key bindings DSH itself stores per device. They are not in the Host settings

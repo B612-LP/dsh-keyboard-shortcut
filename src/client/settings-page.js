@@ -38,6 +38,8 @@
  */
 
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { resolveCycle, serializeCycle, toggleCycleKey } from './model-cycle.js'
+import { CycleOrder, ORDER_STYLES } from './cycle-order.js'
 import { findSectionEntry, labelText, sectionIndex } from './slots.js'
 
 /** Plugin id, used as the style tag identity. */
@@ -79,6 +81,7 @@ const CSS = {
 }
 
 const STYLESHEET = `
+${ORDER_STYLES}
 .${CSS.root}{display:flex;flex-direction:column;gap:20px;padding:0 0 4px;min-width:0}
 .${CSS.intro}{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;margin:0}
 .${CSS.section}{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -124,7 +127,12 @@ const STYLESHEET = `
  * @returns Nothing.
  */
 function injectStyles(doc) {
-  if (doc.querySelector(`style[data-plugin-css="${STYLE_TAG}"]`) !== null) return
+  const existing = doc.querySelector(`style[data-plugin-css="${STYLE_TAG}"]`)
+  if (existing) {
+    // A plugin reload can leave the previous version's style tag mounted.
+    if (existing.textContent !== STYLESHEET) existing.textContent = STYLESHEET
+    return
+  }
   const tag = doc.createElement('style')
   tag.dataset.plugin = 'dsh-keyboard-shortcut'
   tag.dataset.pluginCss = STYLE_TAG
@@ -249,38 +257,7 @@ function TextPreferenceRow(props) {
   )
 }
 
-/**
- * Mirror of the cycle's scope matcher (see `model-cycle.js`): a term with a
- * slash is an exact `provider/model` id, anything else is a case-insensitive
- * substring of the provider id, the model id, or the display name.
- *
- * @param provider - Provider id.
- * @param id - Model id.
- * @param name - Display name.
- * @param terms - Lowercase scope terms.
- * @returns Whether the scope admits this model.
- */
-function scopeAdmits(provider, id, name, terms) {
-  const haystack = `${provider} ${id} ${name ?? ''}`.toLowerCase()
-  const exact = `${provider}/${id}`.toLowerCase()
-  return terms.some((term) => (term.includes('/') ? term === exact : haystack.includes(term)))
-}
-
-/**
- * The model picker for the cycle section.
- *
- * One checkbox per catalog model, grouped by provider, reading the same
- * shared catalog the composer's model seat renders from. The checked state
- * mirrors what the current scope actually admits — exact `provider/model`
- * terms by id, legacy text terms by their matches — so the boxes always show
- * the cycle's real membership, and the first toggle serializes that same
- * membership into exact `provider/model` ids. Nothing checked keeps the
- * historic meaning: cycle every model. When the model directory is
- * unavailable the picker falls back to the legacy scope text input.
- *
- * @param props - Service faces, current prefs, and the locale reader.
- * @returns The picker element tree.
- */
+/** The catalog stays grouped; only the separate shortcut list is sortable. */
 function CycleModelPicker(props) {
   const { service, prefs, t } = props
   const [groups, setGroups] = useState(undefined)
@@ -303,23 +280,7 @@ function CycleModelPicker(props) {
     }
   }, [service])
 
-  const terms = useMemo(() => {
-    const raw = typeof prefs.cycleModels === 'string' ? prefs.cycleModels : ''
-    return raw.split(',').map((term) => term.trim().toLowerCase()).filter((term) => term.length > 0)
-  }, [prefs.cycleModels])
-
-  const admitted = useMemo(() => {
-    const ids = new Set()
-    for (const group of groups ?? []) {
-      for (const model of group.models) {
-        // An empty scope cycles every model, so every box shows checked.
-        if (terms.length === 0 || scopeAdmits(group.provider, model.id, model.name, terms)) {
-          ids.add(model.key.toLowerCase())
-        }
-      }
-    }
-    return ids
-  }, [groups, terms])
+  const cycle = useMemo(() => resolveCycle(groups ?? [], prefs.cycleModels), [groups, prefs.cycleModels])
 
   if (groups === undefined) {
     return h(TextPreferenceRow, {
@@ -334,47 +295,37 @@ function CycleModelPicker(props) {
     })
   }
 
-  const toggle = (key) => {
-    const lower = key.toLowerCase()
-    const next = []
-    for (const group of groups) {
-      for (const model of group.models) {
-        const id = model.key.toLowerCase()
-        if (id === lower) continue
-        if (admitted.has(id)) next.push(model.key)
-      }
-    }
-    if (!admitted.has(lower)) next.push(key)
-    service.setPref('cycleModels', next.join(', '))
-  }
+  const admitted = new Set(cycle.keys)
+  const save = (keys) => service.setPref('cycleModels', serializeCycle(keys))
 
   return h(
     'div',
     { className: CSS.cycleList },
+    cycle.models.length > 0 && h(CycleOrder, { cycle, save, t }),
+    cycle.models.length < 2 && h('p', { className: CSS.inputHint }, t('cycle.minimum')),
+    h('h3', { className: CSS.sectionTitle }, t('cycle.catalog')),
     groups.map((group) =>
       h(
         'div',
-        { key: group.provider, className: CSS.cycleGroup },
-        h('div', { className: CSS.cycleGroupTitle }, group.providerLabel),
-        group.models.map((model) =>
-          h(
+        { key: group.id, className: CSS.cycleGroup },
+        h('div', { className: CSS.cycleGroupTitle }, group.name ?? group.label ?? group.id),
+        (group.models ?? []).map((model) => {
+          const key = `${group.id}/${model.id}`
+          return h(
             'label',
-            { key: model.key, className: CSS.cycleRow },
+            { key, className: CSS.cycleRow },
             h('input', {
               type: 'checkbox',
               className: CSS.cycleCheck,
-              checked: admitted.has(model.key.toLowerCase()),
-              onChange: () => {
-                toggle(model.key)
-              }
+              checked: admitted.has(key),
+              onChange: () => save(toggleCycleKey(cycle.keys, key))
             }),
-            h('span', { className: CSS.cycleName }, model.name),
-            h('span', { className: CSS.cycleId }, model.key)
+            h('span', { className: CSS.cycleName }, model.name ?? model.id),
+            h('span', { className: CSS.cycleId }, key)
           )
-        )
+        })
       )
-    ),
-    h('p', { className: CSS.inputHint }, t('cycle.hint'))
+    )
   )
 }
 

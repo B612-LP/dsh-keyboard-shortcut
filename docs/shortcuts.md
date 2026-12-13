@@ -96,9 +96,8 @@ Moves one level along the model's advertised escalation ladder.
 
 ### `keyboard-shortcut.cycle-model` — cycle to the next model
 
-Steps to the next model in the composer picker's display order — the account
-provider first, then the official one, then every other provider in catalog
-order — and wraps to the first after the last.
+Steps through the saved order in either direction and wraps at both ends.
+The catalog itself is never reordered.
 
 - **Blocked** with "No session is open." when no session is bound.
 - **Blocked** for an addressed subagent session, whose selection belongs to its
@@ -115,12 +114,11 @@ order — and wraps to the first after the last.
   current model independently.
 - A catalog with no second model shows "No other model is available to cycle
   to." and changes nothing.
-- **The cycle scope is configurable** on the settings page ("Model cycling"):
-  a comma-separated text restricts the walk to models whose id, display name,
-  or provider contains one of those texts, case-insensitively. Empty cycles
-  every model. A scope matching nothing reports "No model matches the cycle
-  scope." and changes nothing; a current selection outside the scope starts
-  the cycle at the first scoped model.
+- **Cycle order** in Keyboard shortcuts: drag the handles or use the arrow
+  buttons. Checking a model appends it; clearing the last check stops cycling.
+  Temporarily unavailable models are skipped. Legacy text filters retain
+  catalog order, and a blank text scope includes every model. A current
+  selection outside the scope starts at the first available selection.
 
 ### `keyboard-shortcut.status-page` — open the DeepSeek status page
 
