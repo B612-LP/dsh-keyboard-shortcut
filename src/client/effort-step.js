@@ -18,10 +18,8 @@
  * The selected model for a session is the `modelSelection` projection. The
  * richer surface — the catalog joined with the session's current selection —
  * is the shared per-session directory reached through
- * `ctx.get('modelDirectories')`, which is also the writer that keeps the
- * composer's model seat in sync. Using that shared directory rather than calling
- * the Remote directly means the shortcut and the on-screen picker can never
- * disagree.
+ * `ctx.get('modelDirectories')`. Keyboard writes are session-only, including
+ * when changing effort immediately after previewing another model.
  *
  * Before a session's first message the projection carries no frame at all,
  * while the composer already seats a model: the directory resolves that
@@ -80,27 +78,14 @@ export function reasoningFor(groups, selection) {
 /**
  * Move a session's reasoning effort by one level.
  *
- * @param ctx - The client plugin context. Must carry `sessions` and
- * `modelDirectories`.
- * @param sessionId - The session to change.
+ * @param state - Directory snapshot.
+ * @param selection - Preview or confirmed selection.
  * @param delta - `+1` for more effort, `-1` for less.
- * @returns The applied level's display name.
+ * @returns The proposed selection and display name.
  * @throws When the session has no selection, the model advertises no levels, or
  * the Host rejects the change.
  */
-export async function stepEffort(ctx, sessionId, delta) {
-  const directories = ctx.get('modelDirectories')
-  if (directories === undefined) throw new Error('the model directory is not available in this deployment')
-  const directory = directories.directoryFor(sessionId)
-  await directory.load()
-  const state = directory.store.getSnapshot()
-
-  // A session that has not seen its first message carries no `modelSelection`
-  // projection frame, yet the composer already seats a model: the directory
-  // resolves the effective selection as the projection's `next` or, failing
-  // that, the catalog default. Read through that same surface so a fresh
-  // conversation steps from the level the picker actually displays.
-  const selection = readSelection(ctx, sessionId) ?? state.current ?? undefined
+export function planEffort(state, selection, delta) {
   if (selection === undefined) throw new Error('this session has no model selection yet')
 
   const reasoning = reasoningFor(state.groups ?? [], selection)
@@ -133,13 +118,10 @@ export async function stepEffort(ctx, sessionId, delta) {
   const target = levels[to]
   if (target === undefined) throw new Error('this model advertises no reasoning effort levels')
 
-  const result = await directory.select({
-    provider: selection.provider,
-    model: selection.model,
-    reasoningEffort: target.id
-  })
-  if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
-  return target.name
+  return {
+    selection: { provider: selection.provider, model: selection.model, reasoningEffort: target.id },
+    label: target.name
+  }
 }
 
 export { MODEL_SELECTION }

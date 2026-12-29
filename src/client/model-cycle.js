@@ -14,20 +14,14 @@
  *
  * ## Reading and writing
  *
- * The current selection is read exactly as `effort-step` reads it: the
- * `modelSelection` projection first (`next`, then `lastUsed`), then the
- * directory's `current`, which for a session before its first message is the
- * catalog default. The write goes through `directory.select`, the same verb
- * the picker uses, so the keyboard, the seat, and the next request can never
- * disagree.
+ * Plan from the pending shortcut target or the composer's selection. The
+ * session switcher owns writes; the native picker would also save a default.
  *
  * ## Reasoning effort across a switch
  *
  * Each switch independently prefers an advertised `high`, then `medium`, then
  * the target model's default. The source model's effort never carries over.
  */
-
-import { readSelection } from './effort-step.js'
 
 /**
  * Sort providers the way the composer's picker displays them.
@@ -142,9 +136,8 @@ export function serializeCycle(keys) {
  * Move a session to the next (or previous) model in saved order, wrapping at
  * both ends.
  *
- * @param ctx - The client plugin context. Must carry `sessions` and
- * `modelDirectories`.
- * @param sessionId - The session to change.
+ * @param state - Directory snapshot.
+ * @param selection - Preview or confirmed selection.
  * @param scope - Optional restriction: cycle only models whose id, name, or
  * provider contains one of these comma-separated texts. Empty or `undefined`
  * cycles every model in the catalog.
@@ -152,18 +145,9 @@ export function serializeCycle(keys) {
  * to the previous one. Both wrap: past the end returns to the first model, and
  * before the start returns to the last. An unlisted or absent current
  * selection starts the cycle at the first model in either direction.
- * @returns The applied selection's display label: the model name, joined with
- * the applied effort's name when one was set explicitly.
- * @throws When the catalog lists no models, nothing matches the scope, or the
- * Host rejects the change.
+ * @returns The selection and its display label.
  */
-export async function cycleModel(ctx, sessionId, scope, direction = 1) {
-  const directories = ctx.get('modelDirectories')
-  if (directories === undefined) throw new Error('the model directory is not available in this deployment')
-  const directory = directories.directoryFor(sessionId)
-  await directory.load()
-  const state = directory.store.getSnapshot()
-
+export function planCycle(state, selection, scope, direction = 1) {
   const { all, models } = resolveCycle(state.groups ?? [], scope)
   if (models.length === 0) {
     const error = new Error(all.length === 0 ? 'the catalog lists no models' : 'no model matches the cycle scope')
@@ -176,10 +160,6 @@ export async function cycleModel(ctx, sessionId, scope, direction = 1) {
     throw error
   }
 
-  // Same reading chain as the effort step: projection intent first, then the
-  // directory's effective current, which covers a session before its first
-  // message.
-  const selection = readSelection(ctx, sessionId) ?? state.current ?? undefined
   const index =
     selection === undefined
       ? -1
@@ -202,12 +182,11 @@ export async function cycleModel(ctx, sessionId, scope, direction = 1) {
     ? undefined
     : ['high', 'medium'].find((id) => levels.some((level) => level.id === id)) ?? targetReasoning.defaultEffort
 
-  const result = await directory.select({
+  const next = {
     provider: target.provider,
     model: target.model.id,
     ...(effort === undefined ? {} : { reasoningEffort: effort })
-  })
-  if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
+  }
 
   const effortName =
     effort === undefined ? undefined : levels.find((level) => level.id === effort)?.name ?? effort
@@ -223,5 +202,5 @@ export async function cycleModel(ctx, sessionId, scope, direction = 1) {
       entry !== target && (entry.model.id === target.model.id || entry.model.name === target.model.name)
   )
   const label = ambiguous ? `${target.model.name}（${target.providerName}）` : target.model.name
-  return effortName === undefined ? label : `${label} · ${effortName}`
+  return { selection: next, modelName: label, label: effortName === undefined ? label : `${label} · ${effortName}` }
 }

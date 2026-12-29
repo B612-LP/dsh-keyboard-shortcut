@@ -24,9 +24,10 @@ the built-in commands.
 | DeepSeek Harness | `0.2.0-rc.2` |
 | Node.js (for building from source) | `22.12.0` |
 
-This plugin is a **client plugin**: everything it does happens in the browser
-half. Its Host half is an empty `apply` that exists only so DSH serves the
-browser bundle.
+Model and effort keys affect only the current conversation (DSH `0.4.0-rc.1`).
+Preview immediately; commit after 150 ms of quiet or before a composer send.
+Failed switches retain the draft. The native picker still updates the default.
+Missing Host or composer support never falls back to changing the default.
 
 ## Install
 

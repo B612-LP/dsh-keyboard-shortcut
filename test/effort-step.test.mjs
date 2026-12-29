@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { stepEffort } from '../src/client/effort-step.js'
+import { stepEffort } from './switch-fixture.mjs'
 
 /**
  * Build a Cordis-shaped client context around the given services.

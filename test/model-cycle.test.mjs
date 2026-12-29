@@ -12,7 +12,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { createPrefs } from '../src/client/prefs.js'
-import { cycleModel, moveCycleKey, resolveCycle, serializeCycle, toggleCycleKey } from '../src/client/model-cycle.js'
+import { moveCycleKey, resolveCycle, serializeCycle, toggleCycleKey } from '../src/client/model-cycle.js'
+import { cycleModel } from './switch-fixture.mjs'
 
 /**
  * Build a Cordis-shaped client context around the given services.

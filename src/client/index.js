@@ -53,8 +53,7 @@ import { createPrefs } from './prefs.js'
 import { createNotices, createNoticeOverlay } from './notices.js'
 import { installComposerKeys } from './composer-keys.js'
 import { createPermissionCatalog, cyclePermissionMode, permissionLabel } from './permission-cycle.js'
-import { stepEffort } from './effort-step.js'
-import { cycleModel } from './model-cycle.js'
+import { createSessionSwitcher } from './session-switch.js'
 import { navigateInput } from './prompt-nav.js'
 import { openStatusPage } from './status-page.js'
 import { toggleTodoList } from './todo-toggle.js'
@@ -341,6 +340,32 @@ export function apply(ctx) {
   }
 
   const currentSessionId = () => activeSessionId(ctx)
+  // Never use a first-list-row fallback for writes to a specific conversation.
+  const modelSessionId = () => ctx.get('uiSession')?.adapter?.current?.getSnapshot?.()?.key
+  let modelNotice
+  const clearModelNotice = () => {
+    if (modelNotice && notices.get() === modelNotice.value) notices.clear()
+    modelNotice = undefined
+  }
+  ctx.effect(() => ctx.get('uiSession')?.adapter?.current?.subscribe?.(() => {
+    if (modelNotice && modelNotice.id !== modelSessionId()) clearModelNotice()
+  }), 'keyboard-shortcut: clear model feedback on navigation')
+  const switcher = createSessionSwitcher(ctx, {
+    feedback(id, phase, target, error) {
+      if (modelSessionId() !== id) return
+      if (phase === 'cancelled') return clearModelNotice()
+      if (phase === 'interrupted') {
+        notices.show(t('toast.modelInterrupted'))
+      } else if (phase === 'failed') {
+        report(error, 'toast.modelFailed')
+      } else {
+        const name = target.action.effort ? `${target.modelName} · ${target.label}` : target.label
+        notices.show(t(phase === 'pending' ? 'toast.modelPending' : 'toast.model', { name }))
+      }
+      modelNotice = { id, value: notices.get() }
+    }
+  })
+  ctx.effect(() => () => switcher.dispose(), 'keyboard-shortcut: session model switching')
   // ── Commands ──────────────────────────────────────────────────────────────
   /**
    * Register one command, tolerating a conflict with another plugin.
@@ -416,10 +441,9 @@ export function apply(ctx) {
    * @param delta - `+1` for more effort, `-1` for less.
    * @param defaults - Per-profile default bindings.
    * @param labelKey - Locale key for the command label.
-   * @param toastKey - Locale key for the success notice.
    * @returns The command definition.
    */
-  const effortCommand = (id, delta, defaults, labelKey, toastKey) => ({
+  const effortCommand = (id, delta, defaults, labelKey) => ({
     id,
     label: () => t(labelKey),
     aliases: ['reasoning effort', 'thinking level'],
@@ -427,7 +451,7 @@ export function apply(ctx) {
     regions: ['page', 'editable'],
     modals: [],
     resolve: () => {
-      const sessionId = currentSessionId()
+      const sessionId = modelSessionId()
       const sessions = ctx.get('sessions')
       if (sessionId === undefined || sessions?.binding?.(sessionId) === undefined) {
         return { status: 'blocked', reason: t('toast.noSession') }
@@ -443,14 +467,7 @@ export function apply(ctx) {
       return {
         status: 'handled',
         run: () => {
-          void stepEffort(ctx, sessionId, delta).then(
-            (name) => {
-              notices.show(t(toastKey, { name }))
-            },
-            (error) => {
-              report(error, 'toast.effortUnavailable')
-            }
-          )
+          switcher.press(sessionId, { effort: delta })
         }
       }
     }
@@ -461,12 +478,11 @@ export function apply(ctx) {
       'keyboard-shortcut.effort-down',
       -1,
       EFFORT_DOWN_DEFAULTS,
-      'command.effortDown',
-      'toast.effortDown'
+      'command.effortDown'
     )
   )
   register(
-    effortCommand('keyboard-shortcut.effort-up', 1, EFFORT_UP_DEFAULTS, 'command.effortUp', 'toast.effortUp')
+    effortCommand('keyboard-shortcut.effort-up', 1, EFFORT_UP_DEFAULTS, 'command.effortUp')
   )
 
   register({
@@ -477,7 +493,7 @@ export function apply(ctx) {
     regions: ['page', 'editable'],
     modals: [],
     resolve: () => {
-      const sessionId = currentSessionId()
+      const sessionId = modelSessionId()
       const sessions = ctx.get('sessions')
       if (sessionId === undefined || sessions?.binding?.(sessionId) === undefined) {
         return { status: 'blocked', reason: t('toast.noSession') }
@@ -496,14 +512,7 @@ export function apply(ctx) {
           // Read the scope at keypress time so a settings-page edit applies to
           // the very next press without remounting anything.
           const scope = typeof prefs.getSnapshot().cycleModels === 'string' ? prefs.getSnapshot().cycleModels : ''
-          void cycleModel(ctx, sessionId, scope, 1).then(
-            (name) => {
-              notices.show(t('toast.model', { name }))
-            },
-            (error) => {
-              report(error, 'toast.modelUnavailable')
-            }
-          )
+          switcher.press(sessionId, { scope, direction: 1 })
         }
       }
     }
@@ -517,7 +526,7 @@ export function apply(ctx) {
     regions: ['page', 'editable'],
     modals: [],
     resolve: () => {
-      const sessionId = currentSessionId()
+      const sessionId = modelSessionId()
       const sessions = ctx.get('sessions')
       if (sessionId === undefined || sessions?.binding?.(sessionId) === undefined) {
         return { status: 'blocked', reason: t('toast.noSession') }
@@ -535,14 +544,7 @@ export function apply(ctx) {
         run: () => {
           // Same scope at keypress time as the forward cycle, opposite step.
           const scope = typeof prefs.getSnapshot().cycleModels === 'string' ? prefs.getSnapshot().cycleModels : ''
-          void cycleModel(ctx, sessionId, scope, -1).then(
-            (name) => {
-              notices.show(t('toast.model', { name }))
-            },
-            (error) => {
-              report(error, 'toast.modelUnavailable')
-            }
-          )
+          switcher.press(sessionId, { scope, direction: -1 })
         }
       }
     }
